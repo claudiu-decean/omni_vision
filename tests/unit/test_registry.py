@@ -66,3 +66,43 @@ def test_build_requires_name(registry: Registry) -> None:
 def test_available_lists_sorted_names(registry: Registry) -> None:
     assert registry.available("neck") == ["fpn", "linear"]
     assert registry.available("head") == []
+
+
+def test_build_error_names_config_path(registry: Registry) -> None:
+    with pytest.raises(UnknownComponentError) as exc:
+        registry.build("neck", {"name": "foo"}, path="model.neck")
+    assert str(exc.value).startswith("model.neck.name: unknown neck component 'foo'")
+
+
+@pytest.mark.parametrize("key", ["_target_", "_partial_", "_args_", "_recursive_", "_convert_"])
+def test_build_rejects_nested_hydra_instantiate_keys(registry: Registry, key: str) -> None:
+    with pytest.raises(ConfigError, match=r"model\.neck\.sub\.inner"):
+        registry.build(
+            "neck", {"name": "linear", "sub": {"inner": {key: "os.system"}}}, path="model.neck"
+        )
+
+
+@pytest.mark.parametrize("bad", ["siglip2_base", 3, ["name"]])
+def test_build_rejects_non_mapping_config(registry: Registry, bad: object) -> None:
+    with pytest.raises(ConfigError, match="mapping"):
+        registry.build("neck", bad, path="teachers.dinov3")  # type: ignore[arg-type]
+
+
+def test_build_converts_omegaconf_to_plain_containers() -> None:
+    from omegaconf import OmegaConf
+
+    reg = Registry()
+    seen: dict[str, object] = {}
+
+    @reg.register("loss", "probe")
+    def probe(betas: object, inner: object) -> None:
+        seen.update(betas=betas, inner=inner)
+
+    reg.build("loss", OmegaConf.create({"name": "probe", "betas": [0.9, 0.99], "inner": {"a": 1}}))
+    assert type(seen["betas"]) is list
+    assert type(seen["inner"]) is dict
+
+
+def test_build_refuses_name_in_extra(registry: Registry) -> None:
+    with pytest.raises(ConfigError, match="name"):
+        registry.build("neck", {"name": "linear"}, name="fpn")

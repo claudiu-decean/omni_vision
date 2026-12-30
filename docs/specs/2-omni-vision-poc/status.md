@@ -25,7 +25,9 @@
 - 2026-12-30: The stack-coverage check was skipped because `meta-stack-skill` and `stack-python` are not installed. The factory python template was followed instead.
 
 - 2026-12-30: The offline/online switch is `teacher_provider.mode`, not `teachers.mode`, because `teachers` is a dict of named teachers. Spec AC9.2 is updated to match.
-- 2026-12-30: torch comes through uv extras `cpu` (default) or `cu128` on Linux. macOS uses the PyPI wheel (MPS). CI installs the CPU wheel.
+- 2026-12-30: torch comes through uv extras `cpu` (default) or `cu132` on Linux (cu128 stops at torch 2.11; both extras pin torch 2.16.*). macOS uses the PyPI wheel (MPS). CI installs the CPU wheel.
+
+- 2026-12-30: PR #14 review fixes. Makefile `RUN := uv run --extra $(TORCH)`. CUDA extra is now `cu132`; omegaconf is capped below 2.4. Registry errors carry the config path, nested `_target_` keys are rejected, and configs are converted to plain containers. `validate()` and `active_teachers()` added. All trainer options share the same keys and carry `batch_size`.
 
 ## Open questions / risks
 - See spec Q1–Q4.

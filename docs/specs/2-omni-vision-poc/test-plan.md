@@ -7,8 +7,8 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | ID | AC | Level | Test | File | Status |
 |---|---|---|---|---|---|
 | TC1 | AC1.1 | integration | test_compose_poc_distill_has_all_components_and_no_missing | tests/integration/test_config_compose.py | green |
-| TC2 | AC1.1 | unit | test_every_config_group_option_composes | tests/integration/test_config_compose.py | green |
-| TC3 | AC1.2 | unit | test_build_unknown_name_lists_available | tests/unit/test_registry.py | green |
+| TC2 | AC1.1 | integration | test_every_config_group_option_composes | tests/integration/test_config_compose.py | green |
+| TC3 | AC1.2 | unit | test_build_unknown_name_lists_available, test_build_error_names_config_path | tests/unit/test_registry.py | green |
 | TC4 | AC1.2 | unit | test_register_duplicate_name_raises | tests/unit/test_registry.py | green |
 | TC5 | AC1.2 | unit | test_build_passes_kwargs_and_extra, test_build_rejects_hydra_instantiate_keys | tests/unit/test_registry.py | green |
 | TC6 | AC1.3 | integration | test_cli_override_applied_and_snapshotted | tests/integration/test_train_cli.py | planned |
@@ -68,7 +68,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 
 ## Fixtures and test data
 - `tiny_teacher` fixtures (registered as `tiny_vit`): random ViT-like modules (dim 32, patch 16) with the `Teacher` interface. One variant has a text tower for zero-shot tests.
-- `tiny_cfg`: the composed config with `model.student.pretrained=false`, `model.student.name=convnext_atto` (timm, random init), synthetic data at 64×128 and `trainer=cpu`.
+- `tiny_cfg`: the composed config with `model.encoders.image.pretrained=false`, `model.encoders.image.model_name=convnext_atto` (timm, random init), synthetic data at 64×128 and `trainer=cpu`.
 - `fake_nuscenes(tmp_path)`: writes `v1.0-mini/{scene,sample,sample_data,sensor,calibrated_sensor}.json` for 3 scenes × 2 samples × 6 cameras plus a few lidar and sweep rows (negatives), with 32×18 JPEGs.
 - `mlflow_store(tmp_path)`: `file:` tracking URI.
 - HF mocks: `huggingface_hub.errors.GatedRepoError` raised from a patched `from_pretrained`.

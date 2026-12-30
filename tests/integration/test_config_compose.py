@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 from omegaconf import OmegaConf
 
-from omni_vision.config import CONFIG_DIR, compose
+from omni_vision.config import CONFIG_DIR, active_teachers, compose, validate
+from omni_vision.core.errors import ConfigError
 
 pytestmark = pytest.mark.integration
 
@@ -30,6 +31,8 @@ def test_compose_poc_distill_has_all_components_and_no_missing() -> None:
     assert cfg.trainer.accelerator
     assert cfg.logger.name
     assert OmegaConf.missing_keys(cfg) == set()
+    validate(cfg)
+    assert active_teachers(cfg) == ["dinov3", "siglip2"]
 
 
 def test_poc_uses_wide_448x256_input() -> None:
@@ -46,6 +49,25 @@ def test_overrides_are_applied() -> None:
 def test_task_can_be_removed_by_override() -> None:
     cfg = compose(["~tasks.distill_siglip2"])
     assert set(cfg.tasks) == {"distill_dinov3"}
+    validate(cfg)
+    assert active_teachers(cfg) == ["dinov3"]  # the unused teacher is not loaded
+
+
+def test_removing_teacher_but_not_its_task_fails_validation() -> None:
+    cfg = compose(["~teachers.siglip2"])
+    with pytest.raises(ConfigError, match="distill_siglip2"):
+        validate(cfg)
+
+
+@pytest.mark.parametrize(("trainer", "batch"), [("cpu", 8), ("mps", 16), ("cuda", 64)])
+def test_poc_batch_size_follows_trainer(trainer: str, batch: int) -> None:
+    cfg = compose(["experiment=poc_distill", f"trainer={trainer}"])
+    assert cfg.data.batch_size == batch
+
+
+def test_all_trainer_options_share_keys() -> None:
+    keys = {o: set(compose([f"trainer={o}"]).trainer) for o in _options("trainer")}
+    assert len({frozenset(k) for k in keys.values()}) == 1, keys
 
 
 @pytest.mark.parametrize(
@@ -54,7 +76,9 @@ def test_task_can_be_removed_by_override() -> None:
         (g, o)
         for g in ["model", "data", "trainer", "logger", "optim", "experiment"]
         for o in _options(g)
-    ],
+    ]
+    + [("teachers@teachers.dinov3", o) for o in _options("teachers")]
+    + [("tasks@tasks.distill_dinov3", o) for o in _options("tasks")],
 )
 def test_every_config_group_option_composes(group: str, option: str) -> None:
     cfg = compose([f"{group}={option}"])

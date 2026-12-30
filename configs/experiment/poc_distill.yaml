@@ -7,6 +7,6 @@ defaults:
 run_name: poc_distill
 data:
   image_size: [256, 448]
-  batch_size: 16  # fits a 32 GB M-series Mac with online teachers
+  batch_size: ${trainer.batch_size}  # mps 16 (32 GB Mac, online teachers), cuda 64
 trainer:
   max_epochs: 20

@@ -24,7 +24,9 @@ CI runs the same targets (`.github/workflows/ci.yml`).
 - `src/omni_vision/core/`: `registry.py` (components are built by `name:`, never by Hydra `_target_`), `types.py` (Batch, Features, outputs), `errors.py`.
 - `configs/`: Hydra tree. Groups are `model`, `teachers`, `tasks`, `data`, `trainer`, `logger`, `optim` and `experiment`. Compose it in code with `omni_vision.config.compose([...])`.
 - Teachers and tasks are dicts keyed by name: `teachers@teachers.<name>`, `tasks@tasks.<name>`. Remove one with `~tasks.<name>`.
-- Torch build: `make setup TORCH=cpu` (default; on macOS this is the PyPI wheel with MPS) or `TORCH=cu128` on Linux with CUDA.
+- Torch build: `make setup TORCH=cpu` (the default; on macOS this is the PyPI wheel with MPS), or `TORCH=cu132` on Linux with CUDA. Both pin the same torch minor.
+- **Always run through make, or `uv run --extra <variant> ...`.** A bare `uv run` re-syncs without the extra and swaps torch for PyPI's default CUDA build on Linux. `make test` asserts the build first (`scripts/check_torch.py`). Use `UV_NO_SYNC=1 uv run ...` after `make setup` if you prefer.
+- Config checks Hydra can't express live in `omni_vision.config.validate()`. Only teachers referenced by a task are loaded (`active_teachers`).
 - Tests: `-m integration` crosses boundaries. `network` and `slow` are deselected by default. `mps` needs an Apple GPU.
 
 ## Conventions

@@ -28,7 +28,7 @@ As an ML engineer, I want to build models, tasks, data, trainer and logger entir
 
 **Acceptance criteria**
 - AC1.1: Given the repo configs, when I compose `experiment=poc_distill`, then the resolved config contains a student, a neck, two distillation tasks (`distill_dinov3`, `distill_siglip2`), a datamodule, a trainer and a logger. No values are missing (`???`).
-- AC1.2: Given a config that names a component not in the registry (for example `model.student.name=foo`), when the model is built, then the build fails with an error that names the unknown key and lists the registered alternatives.
+- AC1.2: Given a config that names a component not in the registry (for example `model.encoders.image.name=foo`), when the model is built, then the build fails with an error that names the config path (e.g. `model.encoders.image.name`) and the unknown value, and lists the registered alternatives.
 - AC1.3: Given a CLI override (for example `tasks.distill_siglip2.weight=0.5 data.batch_size=8`), when training starts, then the effective values are the overridden ones and are saved in the run's config snapshot.
 - AC1.4: Given a task config that is removed from the `tasks` list, when the model is built, then that head and its loss are absent and training still runs.
 

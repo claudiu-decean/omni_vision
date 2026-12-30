@@ -27,3 +27,19 @@ def test_unknown_component_is_key_error_with_readable_str() -> None:
     err = UnknownComponentError("task", "foo", [])
     assert isinstance(err, KeyError)
     assert str(err) == "unknown task component 'foo'. Available: <none registered>"
+
+
+@pytest.mark.parametrize(
+    "err",
+    [
+        UnknownComponentError("task", "foo", ["a"], path="tasks.x"),
+        UnknownComponentError("nope", "", ["task"], group_known=False),
+        MissingModalityError("distill_dinov3", "lidar", ["image"]),
+    ],
+)
+def test_errors_survive_pickle(err: Exception) -> None:
+    import pickle
+
+    clone = pickle.loads(pickle.dumps(err))  # noqa: S301 - round-trip of our own object
+    assert type(clone) is type(err)
+    assert str(clone) == str(err)
