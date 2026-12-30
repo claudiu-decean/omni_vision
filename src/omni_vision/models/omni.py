@@ -8,11 +8,6 @@ from typing import Any, cast
 from omegaconf import DictConfig, OmegaConf
 from torch import Tensor, nn
 
-# Importing these modules registers the built-in components.
-import omni_vision.losses.weighting
-import omni_vision.models.fusion
-import omni_vision.models.neck
-import omni_vision.tasks.distill  # noqa: F401
 from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.registry import build
 from omni_vision.core.types import IMAGE, META, Features, ModelOutput
