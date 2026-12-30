@@ -1,7 +1,8 @@
 """Train: ``python -m omni_vision.cli.train [experiment=poc_distill] [key=value ...]``.
 
 Hydra writes the resolved config and the overrides to ``<run dir>/.hydra`` (AC1.3);
-checkpoints go to ``<run dir>/checkpoints``.
+``best.ckpt`` and ``last.ckpt`` go to ``<run dir>/checkpoints``. Resume with
+``ckpt_path=<run dir>/checkpoints/last.ckpt``.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from omegaconf import DictConfig, OmegaConf, open_dict
 
 from omni_vision.config import CONFIG_DIR, validate
 from omni_vision.data.datamodule import OmniDataModule
+from omni_vision.training.loggers import build_logger, log_run_info
 from omni_vision.training.module import OmniLightningModule
 from omni_vision.training.trainer import build_trainer
 from omni_vision.utils.device import DeviceChoice, apply_env, maybe_compile, resolve_device
@@ -46,11 +48,18 @@ def train(
 ) -> tuple[OmniLightningModule, pl.Trainer]:
     plain, device = resolve_run_config(cfg)  # fails fast, before any model is built (AC4.2)
     apply_env(device.env)
-    trainer = build_trainer(plain["trainer"], plain["logger"], out_dir, device, callbacks)
+    logger = build_logger(plain["logger"], out_dir, run_name=str(plain["run_name"]))
+    trainer = build_trainer(plain["trainer"], logger, out_dir, device, callbacks)
     pl.seed_everything(int(plain["seed"]), workers=True, verbose=False)
     module = OmniLightningModule(plain)
     maybe_compile(module.model, enabled=device.compile)
-    trainer.fit(module, datamodule=OmniDataModule(plain["data"], seed=int(plain["seed"])))
+    log_run_info(logger, plain)
+    trainer.fit(
+        module,
+        datamodule=OmniDataModule(plain["data"], seed=int(plain["seed"])),
+        ckpt_path=plain["ckpt_path"],
+        weights_only=True,
+    )
     return module, trainer
 
 

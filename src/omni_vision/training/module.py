@@ -21,6 +21,7 @@ from omni_vision.tasks.base import Task
 from omni_vision.teachers.base import Teacher, TeacherProvider
 from omni_vision.training.checkpoint import TEACHER_DIMS
 from omni_vision.training.optim import warmup_cosine
+from omni_vision.utils.redact import redact
 
 TEACHERS_PREFIX = "teachers."
 
@@ -39,7 +40,9 @@ class OmniLightningModule(pl.LightningModule):
 
     def __init__(self, cfg: dict[str, Any]) -> None:
         super().__init__()
-        self.save_hyperparameters(cfg)
+        # logger=False: Lightning would send the config to the tracker by itself; cli.train logs a
+        # redacted copy instead (design D13).
+        self.save_hyperparameters(redact(cfg), logger=False)
         self.cfg = cfg
         self.teachers = build_teachers(cfg["teachers"], only=active_teachers(OmegaConf.create(cfg)))
         self.teacher_dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}

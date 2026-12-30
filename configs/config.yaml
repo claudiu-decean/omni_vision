@@ -16,6 +16,7 @@ defaults:
 run_name: default
 seed: 42
 output_dir: outputs
+ckpt_path: null  # resume from this checkpoint, e.g. <run dir>/checkpoints/last.ckpt
 
 # online: run teachers every step; offline: read precomputed features (see cli.cache_teachers)
 teacher_provider:
