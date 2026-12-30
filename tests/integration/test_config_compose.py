@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -88,3 +89,9 @@ def test_every_config_group_option_composes(group: str, option: str) -> None:
 def test_compose_has_no_hydra_target_keys() -> None:
     text = "\n".join(p.read_text() for p in Path(CONFIG_DIR).rglob("*.yaml"))
     assert "_target_" not in text
+
+
+@pytest.mark.parametrize("option", ["dinov3_vitb16", "siglip2_base"])
+def test_teacher_revisions_are_commit_hashes(option: str) -> None:  # TC61
+    revision = compose([f"teachers@teachers.dinov3={option}"]).teachers.dinov3.revision
+    assert re.fullmatch(r"[0-9a-f]{40}", revision), "a branch name could change under us"

@@ -19,6 +19,8 @@ from omni_vision.models.encoders import DummyLidarEncoder, TimmImageEncoder
 from omni_vision.models.fusion import SumFusion
 from omni_vision.models.neck import FpnLiteNeck
 from omni_vision.tasks.distill import DistillFeatureTask
+from omni_vision.teachers.dinov3 import DINOv3Teacher
+from omni_vision.teachers.siglip2 import SigLIP2Teacher
 from omni_vision.teachers.tiny import TinyViTTeacher
 
 BUILTINS: tuple[type, ...] = (
@@ -31,6 +33,8 @@ BUILTINS: tuple[type, ...] = (
     FpnLiteNeck,
     DistillFeatureTask,
     TinyViTTeacher,
+    DINOv3Teacher,
+    SigLIP2Teacher,
 )
 
 
