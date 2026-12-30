@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test build audit run train cache-teachers eval export clean
+.PHONY: help setup lint format typecheck test build audit run train train-poc cache-teachers eval export clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-15s %s\n",$$1,$$2}'
@@ -46,6 +46,9 @@ run: ## Run the app
 # torch reads PYTORCH_ENABLE_MPS_FALLBACK once at import, so it is exported here, not set from config.
 train: ## Train; pass Hydra overrides via ARGS, e.g. make train ARGS="experiment=poc_distill"
 	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.train $(ARGS)
+
+train-poc: ## Run the PoC experiment (nuScenes-mini, both teachers); add overrides via ARGS
+	$(MAKE) train ARGS="experiment=poc_distill $(ARGS)"
 
 cache-teachers: ## Precompute teacher features, e.g. ARGS="experiment=poc_distill teacher_provider.cache_dir=cache/mini"
 	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.cache_teachers $(ARGS)

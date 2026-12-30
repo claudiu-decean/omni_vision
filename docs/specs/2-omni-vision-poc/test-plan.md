@@ -31,7 +31,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC23 | AC4.1 | unit | test_mps_trainer_sets_mps_fallback_env | tests/unit/test_device.py | green |
 | TC24 | AC4.2 | unit | test_unavailable_accelerator_fails_fast | tests/unit/test_device.py | green |
 | TC25 | AC4.3 | unit | test_auto_prefers_cuda_then_mps_then_cpu_and_logs | tests/unit/test_device.py | green |
-| TC26 | AC4.4 | e2e (manual) | make train-poc on M6 with nuScenes-mini, 1 epoch | n/a (evidence in status.md) | planned |
+| TC26 | AC4.4 | e2e (manual) | make train-poc on M6 with nuScenes-mini, 1 epoch | n/a (evidence in status.md) | SigLIP2-only epoch passed; DINOv3 waits for HF access |
 | TC27 | AC4.4 | integration | test_mps_smoke_train_steps (marker mps) | tests/integration/test_mps_smoke.py | green |
 | TC28 | AC5.1 | integration | test_nuscenes_yields_only_camera_keyframes | tests/integration/test_nuscenes.py | green |
 | TC29 | AC5.1 | integration | test_nuscenes_camera_filter_configurable | tests/integration/test_nuscenes.py | green |
@@ -58,13 +58,13 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC50 | AC9.2 | integration | test_offline_mode_loads_no_teacher_and_matches_online | tests/integration/test_teacher_cache.py | green |
 | TC51 | AC9.3 | integration | test_cache_manifest_mismatch_or_aug_raises | tests/integration/test_teacher_cache.py | green |
 | TC52 | AC10.1 | CI | `make lint typecheck test build` green on ubuntu-latest, network deselected | .github/workflows/ci.yml | green (ci run 52759505370 on main) |
-| TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | planned |
+| TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | partial: Semgrep is not a required check |
 | TC54 | AC10.3 | unit | test_gated_repo_without_token_raises_actionable_error | tests/unit/test_teachers_hf.py | green |
 | TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | SigLIP2 green locally; DINOv3 waits for HF access |
 | TC56 | NFR-security | unit | test_config_snapshot_redacts_token_and_key_fields | tests/unit/test_loggers.py | green |
 | TC57 | NFR-repro | unit | test_same_seed_same_first_step_loss_cpu | tests/unit/test_lightning_module.py | green |
 | TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | green |
-| TC59 | NFR-perf-CI | CI | test job duration < 5 min (`pytest --durations`, CI timing) | .github/workflows/ci.yml | planned |
+| TC59 | NFR-perf-CI | CI | test job duration < 5 min (`pytest --durations`, CI timing) | .github/workflows/ci.yml | green |
 | TC60 | NFR-observability | unit | test_non_finite_loss_stops_run_naming_task | tests/unit/test_lightning_module.py | green |
 | TC61 | AC10.3 | unit | test_teacher_revisions_are_commit_hashes | tests/integration/test_config_compose.py | green |
 | TC62 | AC8.3 | unit | test_load_student_builds_no_teacher_and_downloads_nothing | tests/unit/test_checkpoint.py | green |

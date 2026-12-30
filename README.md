@@ -5,12 +5,54 @@ Configurable multi-modal, multi-task vision module (PyTorch Lightning + Hydra) w
 [![CI](https://github.com/claudiu-decean/omni_vision/actions/workflows/ci.yml/badge.svg)](https://github.com/claudiu-decean/omni_vision/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/claudiu-decean/omni_vision/actions/workflows/codeql.yml/badge.svg)](https://github.com/claudiu-decean/omni_vision/actions/workflows/codeql.yml)
 
+It trains a small ConvNeXt-Tiny student to reproduce the features of two large vision models:
+DINOv3 (dense and semantic) and SigLIP2 (aligned with text). The student can then be exported to
+ONNX or CoreML. Everything is set in YAML under [`configs/`](configs/).
+
 ## Quickstart
+You need [uv](https://docs.astral.sh/uv/). This runs offline on random data and tiny random teachers:
 ```bash
-make setup     # install toolchain deps
-make test      # run tests
-make build     # build artifacts
+make setup
+make train ARGS="data=synthetic trainer=cpu trainer.max_epochs=1 logger=none \
+  teachers@teachers.dinov3=tiny_vit teachers@teachers.siglip2=tiny_vit \
+  model.encoders.image.pretrained=false"
 ```
+
+## Run the PoC
+1. **DINOv3 access.** Accept the licence on
+   [its model page](https://huggingface.co/facebook/dinov3-vitb16-pretrain-lvd1689m). Access is
+   approved manually, so it can take a while. Then run `export HF_TOKEN=<your token>`.
+2. **nuScenes-mini** (4 GB). Run `scripts/download_nuscenes_mini.sh` and follow its steps. The data
+   goes to `data/nuscenes`; set `NUSCENES_ROOT` to use another folder.
+3. **Train**, then evaluate and export:
+```bash
+make train-poc
+make eval ARGS="ckpt=<run dir>/checkpoints/best.ckpt"
+make export ARGS="ckpt=<run dir>/checkpoints/best.ckpt format=onnx"   # or format=coreml on macOS
+```
+The run folder is `outputs/poc_distill/<date>/`. Runs are tracked in a local MLflow store; to browse
+them: `uv run --extra cpu --extra export mlflow ui --backend-store-uri sqlite:///mlflow.db`.
+
+Useful overrides, passed as `make train-poc ARGS="..."`:
+
+| Goal | Override |
+|---|---|
+| Train without DINOv3 | `~teachers.dinov3 ~tasks.distill_dinov3` |
+| Choose the hardware | `trainer=mps`, `trainer=cuda` or `trainer=cpu` (default: best available) |
+| Resume a run | `ckpt_path=<run dir>/checkpoints/last.ckpt` |
+| Use W&B, or no tracker | `logger=wandb` (needs the `wandb` extra) or `logger=none` |
+
+**Faster training:** run the teachers once and reuse their features. This trains without
+augmentation.
+```bash
+make cache-teachers ARGS="experiment=poc_distill teacher_provider.cache_dir=cache/mini"
+make train-poc ARGS="teacher_provider.mode=offline teacher_provider.cache_dir=cache/mini data.augment=false"
+```
+
+For an NVIDIA GPU, see the [cloud GPU runbook](docs/runbooks/cloud-gpu.md).
+
+**Secrets:** pass `HF_TOKEN`, `WANDB_API_KEY` and tracker passwords through environment variables,
+never as overrides. Hydra saves command-line overrides in the run folder as they are.
 
 ## Development
 | Task | Command |
@@ -32,4 +74,12 @@ for AI-agent instructions.
 - Runbooks: [docs/runbooks/](docs/runbooks/)
 
 ## License
-Apache-2.0. See [LICENSE](LICENSE).
+The code is Apache-2.0; see [LICENSE](LICENSE). The data and models have their own terms, which also
+affect what you may do with a trained student. This table is a summary, not legal advice:
+
+| Item | Terms | Access |
+|---|---|---|
+| nuScenes | [Terms of use](https://www.nuscenes.org/terms-of-use): read them before any commercial use | Free account |
+| Waymo Open Dataset (not implemented yet) | [Terms](https://waymo.com/open/terms/): read them before any commercial use | Free account |
+| DINOv3 | [DINOv3 licence](https://huggingface.co/facebook/dinov3-vitb16-pretrain-lvd1689m) | Manual approval on Hugging Face |
+| SigLIP2 | [Apache-2.0](https://huggingface.co/google/siglip2-base-patch16-256) | Open |
