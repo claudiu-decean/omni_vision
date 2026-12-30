@@ -9,9 +9,10 @@ from omegaconf import DictConfig, OmegaConf
 from torch import Tensor, nn
 
 from omni_vision.components import build
+from omni_vision.core.contracts import ENCODER, IMAGE_ENCODER, NECK, check_contract
 from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.types import IMAGE, META, Features, ModelOutput
-from omni_vision.models.encoders import ModalityEncoder, TimmImageEncoder
+from omni_vision.models.encoders import ModalityEncoder
 from omni_vision.tasks.base import Task
 
 STRIDE = 32
@@ -71,7 +72,10 @@ def build_model(
     model_cfg, tasks_cfg = _plain(model_cfg), _plain(tasks_cfg)
     encoders: dict[str, ModalityEncoder] = {}
     for key, ecfg in model_cfg["encoders"].items():
-        enc = build("modality", ecfg, path=f"model.encoders.{key}")
+        path = f"model.encoders.{key}"
+        enc = build("modality", ecfg, path=path)
+        contract = IMAGE_ENCODER if key == IMAGE else ENCODER
+        check_contract(enc, contract, path=path, name=ecfg["name"])
         if enc.modality != key:
             raise ConfigError(
                 f"model.encoders.{key}: encoder '{ecfg['name']}' reads modality "
@@ -79,10 +83,11 @@ def build_model(
             )
         encoders[key] = enc
     image = encoders.get(IMAGE)
-    if not isinstance(image, TimmImageEncoder):
+    if image is None:
         raise ConfigError("model.encoders.image is required: the neck runs on the image pyramid")
 
     neck = build("neck", model_cfg["neck"], path="model.neck", in_channels=image.channels)
+    check_contract(neck, NECK, path="model.neck", name=model_cfg["neck"]["name"])
     fusion = build(
         "fusion",
         model_cfg["fusion"],

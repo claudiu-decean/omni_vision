@@ -25,7 +25,7 @@ class ModalityEncoder(nn.Module):
 
 @register("modality", "timm_image")
 class TimmImageEncoder(ModalityEncoder):
-    """A timm backbone that takes RGB in [0, 1] and returns the 4-stage pyramid.
+    """A timm backbone that takes RGB in [0, 1] and returns its last four stages.
 
     Inputs are normalized inside the module, so exported models take raw [0, 1] RGB.
     """
@@ -45,11 +45,12 @@ class TimmImageEncoder(ModalityEncoder):
             model_name,
             pretrained=pretrained,
             features_only=True,
-            out_indices=(0, 1, 2, 3),
+            out_indices=(-4, -3, -2, -1),  # strides 4-32; some backbones also have a stride 2
             drop_path_rate=drop_path_rate,
         )
         info: Any = self.backbone.feature_info
         self.channels: list[int] = [int(c) for c in info.channels()]
+        self.strides: list[int] = [int(s) for s in info.reduction()]
         self.out_channels = self.channels[-1]
         self.register_buffer("mean", torch.tensor(IMAGENET_MEAN).view(1, 3, 1, 1), persistent=False)
         self.register_buffer("std", torch.tensor(IMAGENET_STD).view(1, 3, 1, 1), persistent=False)

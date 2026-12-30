@@ -11,6 +11,7 @@ import torch
 from lightning.pytorch.loggers import MLFlowLogger, WandbLogger
 
 from omni_vision.core.types import IMAGE, Batch
+from omni_vision.tasks.base import Task
 from omni_vision.training.ema import StudentEMA
 from omni_vision.training.module import OmniLightningModule
 from omni_vision.utils.pca import pca_panel
@@ -46,6 +47,8 @@ class PcaImages(pl.Callback):
         targets, outputs = module.provider(batch), module.model(batch)
         self.out_dir.mkdir(parents=True, exist_ok=True)
         for name, task in module.model.tasks.items():
+            if cast(Task, task).teacher is None:
+                continue  # only distillation has teacher features to draw
             panel = pca_panel(
                 batch[IMAGE], targets[str(task.teacher)]["dense"], outputs[name]["dense"]
             )

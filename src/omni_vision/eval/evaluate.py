@@ -36,6 +36,7 @@ def evaluate(
     model = model.to(device).eval()
     provider = TeacherProvider(teachers.to(device))
     tasks = {n: cast(Task, t) for n, t in cast(nn.ModuleDict, model.tasks).items()}
+    tasks = {n: t for n, t in tasks.items() if t.teacher is not None}  # agreement needs one
     sums: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     pairs: Pairs = {name: ([], []) for name in zero_shot or {}}
     metas: list[dict[str, str]] = []

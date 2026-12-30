@@ -30,7 +30,7 @@ DEFAULT_ENV: dict[str, dict[str, str]] = {"mps": {"PYTORCH_ENABLE_MPS_FALLBACK":
 # Variables torch reads once, when it loads: setting them later has no effect.
 _READ_AT_IMPORT = frozenset({"PYTORCH_ENABLE_MPS_FALLBACK"})
 # omni-vision-only keys in configs/trainer/*.yaml, not Lightning Trainer kwargs.
-OMNI_TRAINER_KEYS = ("batch_size", "compile", "env")
+OMNI_TRAINER_KEYS = ("batch_size", "compile", "env", "monitor", "monitor_mode")
 
 _ALIASES = {"gpu": "cuda", "cuda": "cuda", "mps": "mps", "cpu": "cpu", "auto": "auto"}
 _LIGHTNING_NAME = {"cpu": "cpu", "mps": "mps", "cuda": "gpu"}

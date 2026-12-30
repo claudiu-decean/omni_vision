@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from torch import Tensor, nn
 
-from omni_vision.core.types import Features, TaskOutput, TeacherOutput
+from omni_vision.core.errors import ConfigError
+from omni_vision.core.types import Batch, Features, TaskOutput, TeacherOutput
 
 
 class Task(nn.Module):
     """``name`` is the task key in config; ``requires`` lists the modalities it needs."""
+
+    teacher: str | None = None  # set by distillation tasks
 
     def __init__(self, task_name: str, requires: Sequence[str], weight: float = 1.0) -> None:
         super().__init__()
@@ -21,9 +25,16 @@ class Task(nn.Module):
     def forward(self, f: Features) -> TaskOutput:
         raise NotImplementedError
 
-    def loss(self, out: TaskOutput, target: TeacherOutput) -> dict[str, Tensor]:
+    def targets(self, batch: Batch, teachers: Mapping[str, TeacherOutput]) -> Any:
+        """What :meth:`loss` and :meth:`metrics` compare the output with. Default: the teacher's
+        features. Tasks that learn from labels read them from ``batch`` instead."""
+        if self.teacher is None:
+            raise ConfigError(f"tasks.{self.name} has no teacher and does not define targets()")
+        return teachers[self.teacher]
+
+    def loss(self, out: TaskOutput, target: Any) -> dict[str, Tensor]:
         """Returns ``{"loss": scalar, <component>: scalar, ...}``."""
         raise NotImplementedError
 
-    def metrics(self, out: TaskOutput, target: TeacherOutput) -> dict[str, Tensor]:
+    def metrics(self, out: TaskOutput, target: Any) -> dict[str, Tensor]:
         raise NotImplementedError

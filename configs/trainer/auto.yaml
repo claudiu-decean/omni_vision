@@ -1,7 +1,8 @@
 # Picks cuda -> mps -> cpu at start-up and logs the choice. precision 'auto', batch_size and env
 # are replaced by the chosen accelerator's values (omni_vision.utils.device).
 # Lightning Trainer kwargs, plus omni-vision-only keys that the device layer pops before
-# building the Trainer: batch_size (default data.batch_size for this hardware), compile, env.
+# building the Trainer: batch_size (default data.batch_size for this hardware), compile, env,
+# monitor, monitor_mode.
 accelerator: auto
 devices: 1
 strategy: auto
@@ -12,4 +13,6 @@ gradient_clip_val: 1.0
 accumulate_grad_batches: 1
 batch_size: 16
 compile: false
+monitor: val/loss  # best.ckpt is chosen by this metric
+monitor_mode: min  # min | max
 env: {}

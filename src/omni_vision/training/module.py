@@ -72,22 +72,18 @@ class OmniLightningModule(pl.LightningModule):
         self, batch: Batch, stage: str, *, with_metrics: bool = False
     ) -> tuple[Tensor, dict[str, Tensor]]:
         """Total weighted loss plus detached per-task components, keyed ``<stage>/<task>/<x>``."""
-        targets = self.provider(batch)
+        teachers = self.provider(batch)
         out = self.model(batch)
         per_task: dict[str, Tensor] = {}
         logs: dict[str, Tensor] = {}
         for name, module in self.model.tasks.items():
             task = cast(Task, module)
-            teacher = getattr(task, "teacher", None)
-            if teacher is None:
-                raise ConfigError(
-                    f"tasks.{name} has no teacher; the PoC trains distillation tasks only"
-                )
-            parts = task.loss(out[name], targets[teacher])
+            target = task.targets(batch, teachers)
+            parts = task.loss(out[name], target)
             per_task[name] = parts["loss"]
             logs.update({f"{stage}/{name}/{k}": v.detach() for k, v in parts.items()})
             if with_metrics:
-                metrics = task.metrics(out[name], targets[teacher])
+                metrics = task.metrics(out[name], target)
                 logs.update({f"{stage}/{name}/{k}": v for k, v in metrics.items()})
         total: Tensor = self.weighting(per_task)
         logs[f"{stage}/loss"] = total.detach()
