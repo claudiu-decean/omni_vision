@@ -1,12 +1,12 @@
 # Status: 0001 omni-vision PoC
 
 - **Track:** Greenfield → Full (epic + sub-issues)
-- **Current phase:** T1–T3 merged; plan revision 3 approved; building T4 (#6)
+- **Current phase:** T1–T9 merged; T10 (#12) waits for DINOv3 access
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/2
 - **Branch:** one per sub-issue, `feat/<n>-<slug>`
-- **PRs merged:** #14 (T1), #19–#21 (T2), #22 (plan rev 2), #23 (T3)
+- **PRs merged:** #14 (T1), #19–#21 (T2), #22 (plan rev 2), #23 (T3), #24 (plan rev 3), #25 (T4), #26 (T8), #27–#28 (T5), #29 and #31 (T6), #30 (MPS precision), #32 (T9), #33 (T7)
 
 ## Gate log
 | Date | Phase | Result | Evidence |
@@ -35,6 +35,8 @@
 | 2026-12-30 | Build T6.3, T6.4 (#8) | green | Student EMA, PCA images and the loss guard. A 300-step run on real nuScenes images with SigLIP2 wrote PCA images and both checkpoints. The MPS smoke test passed in 12 of 12 fresh processes; #8 complete |
 | 2026-12-30 | Build T9 (#11) | green | Teacher cache. Real nuScenes-mini with SigLIP2 on the M6: 2424 images cached in 96 s (1.6 GB); training at batch 16 rose from 12.1 to 16.4 img/s. Offline and online losses agree within 1e-3 in TC50 |
 | 2026-12-30 | Build T7 (#9) | green | Eval CLI, zero-shot and PCA. On a real 300-step student (SigLIP2 only, 480 val images, EMA weights): summary cosine 0.919, dense cosine 0.672. The two default val scenes are both at night: SigLIP2 labels 479 of 480 images "night", so day/night agreement says little on this split |
+| 2026-12-30 | Build T10.1, T10.2 (#12) | green | `make train-poc`, README, cloud GPU script and runbook (not run on NVIDIA hardware). TC59: the last CI build jobs took 115–159 s (limit 5 min) |
+| 2026-12-30 | Verify T10.3 (#12) | open | Rehearsal of TC26 **without DINOv3**: `make train-poc` on the M6 with real nuScenes-mini and SigLIP2, 1 epoch (122 steps, batch 16, `32-true`) in 208 s, 12.1 img/s, 5.2 GB. Train loss 1.52 → 0.53, val loss 0.49, no unsupported-operation errors or NaN weights. Eval and ONNX export then ran on its checkpoint (summary cosine 0.904, dense 0.622; ONNX abs 1.2e-5). TC26 still needs a run with both teachers. TC53: the ruleset requires `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, but not Semgrep, which AC10.2 expects |
 
 ## Decisions
 - 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.
