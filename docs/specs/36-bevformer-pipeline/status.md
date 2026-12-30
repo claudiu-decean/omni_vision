@@ -15,8 +15,10 @@
 | 2026-12-30 | Test plan, Plan | drafted | test-plan.md, tasks.md |
 | 2026-12-30 | Issue | created | epic #36, sub-issues #37–#47; plan merged in #48 |
 | 2026-12-30 | Build T1 (#37) | green | `make lint typecheck test build`: 239 passed, coverage 99%. The first-step distillation loss is unchanged, and a real checkpoint from the PoC rehearsal gives bit-identical outputs |
+| 2026-12-30 | PR review #49 | request changes, after the merge | Separate reviewer agent: 0 Blocker, 1 Major, 7 Minor. Distillation confirmed bit-identical. Fixed in #50, except checking `trainer.monitor` names and syncing metrics across GPUs, which move to T7.3 |
 
 ## Decisions
+- 2026-12-30: Every PR needs a review by a separate agent before it merges (requested by @claudiu-decean; software_factory #17).
 - 2026-12-30: The image encoder contract fixes the strides at 4, 8, 16 and 32. `timm_image` now takes the last four stages of a backbone: `resnet18` also has a stride-2 stage, so the fixed indices 0–3 would have fed the neck the wrong maps without an error. ConvNeXt is unaffected.
 - 2026-12-30: BEVFormer v2, not v1 (requested by @claudiu-decean).
 - 2026-12-30: The spec, design, test plan and tasks were drafted together, because `/plan` was requested before a spec existed. Both were approved before any issue, branch or code.

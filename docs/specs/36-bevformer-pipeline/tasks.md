@@ -82,6 +82,7 @@ Needs only T2.2 for the metric itself, and T6 for the wiring.
 ### T7.2 `nuscenes_detection` metric
 Tests: TC40, TC41. Files: `metrics/nuscenes.py`.
 ### T7.3 Validation and checkpoint selection
+Sync validation metrics across GPUs, and reject an unknown `trainer.monitor` before training (review of #49).
 Tests: TC39, TC42. Files: `training/module.py`, `configs/experiment/bevformer_v2.yaml`.
 
 ## T8: Perspective supervision (covers AC2.5, AC4.2, AC4.3)

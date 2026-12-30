@@ -9,9 +9,16 @@ from omegaconf import DictConfig, OmegaConf
 from torch import Tensor, nn
 
 from omni_vision.components import build
-from omni_vision.core.contracts import ENCODER, IMAGE_ENCODER, NECK, check_contract
+from omni_vision.core.contracts import (
+    ENCODER,
+    EXTRA_ENCODER,
+    IMAGE_ENCODER,
+    NECK,
+    TASK,
+    check_contract,
+)
 from omni_vision.core.errors import ConfigError, MissingModalityError
-from omni_vision.core.types import IMAGE, META, Features, ModelOutput
+from omni_vision.core.types import IMAGE, LIST_KEYS, Features, ModelOutput
 from omni_vision.models.encoders import ModalityEncoder
 from omni_vision.tasks.base import Task
 
@@ -19,7 +26,7 @@ STRIDE = 32
 
 
 def _present(inputs: Mapping[str, Any]) -> list[str]:
-    return [k for k in inputs if k != META and not k.startswith("teacher/")]
+    return [k for k in inputs if k not in LIST_KEYS and not k.startswith("teacher/")]
 
 
 class OmniModel(nn.Module):
@@ -74,13 +81,14 @@ def build_model(
     for key, ecfg in model_cfg["encoders"].items():
         path = f"model.encoders.{key}"
         enc = build("modality", ecfg, path=path)
-        contract = IMAGE_ENCODER if key == IMAGE else ENCODER
-        check_contract(enc, contract, path=path, name=ecfg["name"])
+        check_contract(enc, ENCODER, path=path, name=ecfg["name"])
         if enc.modality != key:
             raise ConfigError(
                 f"model.encoders.{key}: encoder '{ecfg['name']}' reads modality "
                 f"'{enc.modality}'; put it under model.encoders.{enc.modality}"
             )
+        contract = IMAGE_ENCODER if key == IMAGE else EXTRA_ENCODER
+        check_contract(enc, contract, path=path, name=ecfg["name"])
         encoders[key] = enc
     image = encoders.get(IMAGE)
     if image is None:
@@ -109,5 +117,11 @@ def build_model(
                     f"known teachers: {', '.join(sorted(teacher_dims)) or '<none>'}"
                 )
             extra["teacher_dim"] = teacher_dims[tcfg["teacher"]]
-        tasks[key] = build("task", tcfg, path=f"tasks.{key}", **extra)
+        task = build("task", tcfg, path=f"tasks.{key}", **extra)
+        check_contract(task, TASK, path=f"tasks.{key}", name=tcfg["name"])
+        if task.teacher is None and getattr(type(task), "targets", None) is Task.targets:
+            raise ConfigError(
+                f"tasks.{key}: '{tcfg['name']}' has no teacher, so it must define targets()"
+            )
+        tasks[key] = task
     return OmniModel(nn.ModuleDict(encoders), neck, fusion, nn.ModuleDict(tasks))

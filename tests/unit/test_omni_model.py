@@ -7,6 +7,7 @@ from torch import Tensor, nn
 from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.registry import REGISTRY
 from omni_vision.models.omni import OmniModel, build_model
+from omni_vision.tasks.base import Task
 
 TEACHER_DIMS = {"t1": 32, "t2": 24}
 
@@ -124,7 +125,6 @@ class PlainEncoder(nn.Module):
     modality = "image"
     channels: ClassVar[list[int]] = [4, 8, 8, 12]
     strides: ClassVar[list[int]] = [4, 8, 16, 32]
-    out_channels = 12
 
     def __init__(self) -> None:
         super().__init__()
@@ -181,3 +181,44 @@ def test_neck_contract_violation_names_config_path(monkeypatch: pytest.MonkeyPat
     monkeypatch.setitem(REGISTRY._items["neck"], "custom", NoSummary)
     with pytest.raises(ConfigError, match=r"model\.neck.*custom.*summary_channels"):
         build_model({**_model_cfg(), "neck": {"name": "custom"}}, _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_misplaced_encoder_error_says_where_it_belongs() -> None:
+    cfg = {**_model_cfg(), "encoders": {"image": {"name": "dummy_lidar"}}}
+    with pytest.raises(ConfigError, match=r"put it under model\.encoders\.lidar"):
+        build_model(cfg, _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_non_image_encoder_contract_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:  # TC16
+    class NoChannels(nn.Module):
+        modality = "lidar"
+
+    monkeypatch.setitem(REGISTRY._items["modality"], "custom", NoChannels)
+    with pytest.raises(ConfigError, match=r"model\.encoders\.lidar.*custom.*out_channels"):
+        _model(lidar={"name": "custom"})
+
+
+class BareTask(nn.Module):
+    def __init__(self, **_: Any) -> None:
+        super().__init__()
+
+
+class NoTargetTask(Task):
+    def __init__(self, task_name: str, **_: Any) -> None:
+        super().__init__(task_name, ("image",))
+
+
+@pytest.mark.parametrize(("cls", "attribute"), [(BareTask, "requires"), (NoTargetTask, "targets")])
+def test_task_contract_violation_names_config_path(  # TC16
+    monkeypatch: pytest.MonkeyPatch, cls: type[nn.Module], attribute: str
+) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "custom", cls)
+    with pytest.raises(ConfigError, match=rf"tasks\.boxes.*custom.*{attribute}"):
+        build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+
+
+def test_missing_modality_error_does_not_list_labels_as_modalities() -> None:
+    model = build_model(_model_cfg(), _tasks_cfg(requires=["image", "lidar"]), TEACHER_DIMS)
+    with pytest.raises(MissingModalityError) as exc:
+        model({"image": torch.rand(1, 3, 64, 64), "boxes_3d": [], "labels_3d": []})
+    assert exc.value.present == ["image"]

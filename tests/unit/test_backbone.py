@@ -42,3 +42,24 @@ def test_image_encoder_normalizes_internally() -> None:
     x = torch.full((1, 3, 1, 1), 0.5)
     expected = (0.5 - torch.tensor([0.485, 0.456, 0.406])) / torch.tensor([0.229, 0.224, 0.225])
     torch.testing.assert_close(enc.normalize(x).flatten(), expected)
+
+
+@pytest.mark.parametrize("name", ["convnext_atto", "resnet18", "swin_tiny_patch4_window7_224"])
+def test_reported_channels_and_strides_match_the_maps(name: str) -> None:  # TC17
+    """swin returns channels-last maps, and resnet18 has a fifth stage at stride 2."""
+    enc = TimmImageEncoder(model_name=name, pretrained=False).eval()
+    with torch.no_grad():
+        maps = enc(torch.rand(1, 3, 224, 224))
+    assert enc.strides == [4, 8, 16, 32]
+    assert [m.shape[1:] for m in maps] == [
+        (c, 224 // s, 224 // s) for c, s in zip(enc.channels, enc.strides, strict=True)
+    ]
+
+
+def test_backbone_without_a_pyramid_reports_its_real_strides() -> None:
+    enc = TimmImageEncoder(model_name="vit_tiny_patch16_224", pretrained=False)
+    assert enc.strides == [16, 16, 16, 16]  # so the contract rejects it
+
+
+def test_backbone_without_drop_path_support_builds() -> None:
+    assert TimmImageEncoder(model_name="densenet121", pretrained=False).strides == [4, 8, 16, 32]

@@ -12,6 +12,6 @@ gradient_clip_val: 1.0
 accumulate_grad_batches: 1
 batch_size: 16
 compile: false
-monitor: val/loss  # best.ckpt is chosen by this metric
+monitor: val/loss  # best.ckpt is chosen by this metric; null keeps the latest
 monitor_mode: min  # min | max
 env: {PYTORCH_ENABLE_MPS_FALLBACK: "1"}

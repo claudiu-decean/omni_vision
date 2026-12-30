@@ -41,13 +41,17 @@ class TimmImageEncoder(ModalityEncoder):
         drop_path_rate: float = 0.0,
     ) -> None:
         super().__init__()
+        # Not every backbone accepts drop_path_rate, so it is passed only when it is used.
+        drop_path: dict[str, Any] = {"drop_path_rate": drop_path_rate} if drop_path_rate else {}
         self.backbone = timm.create_model(
             model_name,
             pretrained=pretrained,
             features_only=True,
             out_indices=(-4, -3, -2, -1),  # strides 4-32; some backbones also have a stride 2
-            drop_path_rate=drop_path_rate,
+            **drop_path,
         )
+        # Some backbones, such as swin, return [B, H, W, C].
+        self.channels_last = bool(getattr(self.backbone, "output_fmt", "NCHW") == "NHWC")
         info: Any = self.backbone.feature_info
         self.channels: list[int] = [int(c) for c in info.channels()]
         self.strides: list[int] = [int(s) for s in info.reduction()]
@@ -59,7 +63,8 @@ class TimmImageEncoder(ModalityEncoder):
         return (x - self.mean) / self.std
 
     def forward(self, x: Tensor) -> list[Tensor]:
-        return list(self.backbone(self.normalize(x)))
+        maps: list[Tensor] = list(self.backbone(self.normalize(x)))
+        return [m.permute(0, 3, 1, 2) for m in maps] if self.channels_last else maps
 
 
 @register("modality", "dummy_lidar")
