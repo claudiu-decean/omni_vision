@@ -182,7 +182,7 @@ make train-pipeline ARGS="stages.detector.freeze=[encoders.image]"     # freeze
 make train-pipeline ARGS="stages.backbone.ckpt=<path>"                 # reuse a backbone
 make train-pipeline ARGS="resume=<pipeline run dir>"
 ```
-Before training, the pipeline composes and validates every stage, checks that references form a chain, compares the validation splits along the chain (AC1.8), and builds the transferred modules without pretrained weights to compare their shapes (AC1.7). Official splits of different versions are not always compatible: two train scenes of mini are val scenes of trainval, so a backbone trained on mini cannot start a detector on trainval. Finding such a mistake after hours of stage 1 would be costly.
+Before training, the pipeline composes and validates every stage, checks that references form a chain, checks along the chain that no stage trained on data that a later one validates on (AC1.8, by scene name for nuScenes), and builds the transferred modules without pretrained weights to compare their shapes (AC1.7). For example, two train scenes of mini are val scenes of trainval, so a backbone trained on mini cannot start a detector on trainval. Finding such a mistake after hours of stage 1 would be costly.
 
 `pipeline.json` is replaced atomically after each change. For each stage it holds the status, command, config hash, run folder, and checkpoint path and hash.
 

@@ -17,9 +17,12 @@ common:  # training overrides for every stage
 stages:
   backbone:
     overrides: []
-    ckpt: null  # an existing checkpoint skips this stage
+    ckpt: null  # an existing checkpoint skips this stage, and stages that only lead to it
+    init: null
+    freeze: []
   second:
     overrides: [model.neck.out_channels=64]
+    ckpt: null
     # ckpt: best | last; the rest is as in `init` of the training config
     init: {from: backbone, ckpt: best, weights: auto, modules: [encoders.image]}
     freeze: []  # [encoders.image] keeps the backbone fixed

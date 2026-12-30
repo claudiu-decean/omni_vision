@@ -6,19 +6,20 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from hydra.errors import HydraException
 from omegaconf import DictConfig, OmegaConf
-from omegaconf.errors import OmegaConfBaseException
 from torch import Tensor
 
 from omni_vision.cli.train import resolve_run_config
 from omni_vision.config import INIT_WEIGHTS, active_teachers, check_names, compose
-from omni_vision.core.errors import ConfigError, OmniVisionError
+from omni_vision.core.errors import ConfigError
 from omni_vision.models.omni import OmniModel
 from omni_vision.models.select import select_modules
+from omni_vision.pipeline.splits import leaks
 from omni_vision.training.checkpoint import (
+    TEACHER_DIMS,
+    Weights,
     build_student,
     read_checkpoint,
     student_weights,
@@ -29,14 +30,14 @@ STAGE_KEYS = ("overrides", "ckpt", "init", "freeze")
 INIT_DEFAULTS = {"from": None, "ckpt": "best", "weights": "auto", "modules": ("encoders.image",)}
 CKPTS = ("best", "last")
 # Set by the pipeline itself, so a stage must not override them.
-RESERVED = ("ckpt_path", "init", "freeze", "hydra.run.dir")
+RESERVED = ("ckpt_path", "init", "freeze", "hydra")
 
 
 @dataclass(frozen=True)
 class StageInit:
     stage: str  # start from this stage's checkpoint
     ckpt: str
-    weights: str
+    weights: Weights
     modules: tuple[str, ...]
 
 
@@ -50,15 +51,29 @@ class Stage:
 
 
 def load_plan(cfg: DictConfig) -> list[Stage]:
-    """The stages in the order to run them. Raises ``ConfigError`` naming the wrong key."""
-    plain: dict[str, Any] = OmegaConf.to_container(cfg, resolve=True)  # type: ignore[assignment]
-    common = plain.get("common") or []
-    parsed = {str(n): _parse(str(n), s or {}, common) for n, s in (plain["stages"] or {}).items()}
-    if not parsed:
-        raise ConfigError("stages is empty: a pipeline needs at least one stage")
-    stages = _in_order(parsed)
+    """The stages in the order to run them. Raises ``ConfigError`` naming the wrong key.
+
+    A stage with a checkpoint is not trained, and neither is a stage that only led to it.
+    """
+    # Overrides belong to the training config, so `${...}` in them is resolved there, not here.
+    plain: dict[str, Any] = OmegaConf.to_container(cfg, resolve=False)  # type: ignore[assignment]
+    common = _strings("common", plain.pop("common", None))
+    nodes = plain.get("stages")
+    if not nodes or not isinstance(nodes, dict):
+        raise ConfigError("stages must be a mapping with at least one stage")
+    overrides = {n: s.pop("overrides", None) for n, s in nodes.items() if isinstance(s, dict)}
+    resolved: Any = OmegaConf.to_container(OmegaConf.create(plain), resolve=True)
+    nodes = resolved["stages"]
+    parsed = {str(n): _parse(str(n), s or {}, common, overrides.get(n)) for n, s in nodes.items()}
+    stages = _needed(_in_order(parsed))
     _check(stages)
     return stages
+
+
+def _strings(key: str, value: Any) -> tuple[str, ...]:
+    if value is not None and not isinstance(value, list):
+        raise ConfigError(f"{key} must be a list of overrides, such as [seed=1], got {value!r}")
+    return tuple(str(v) for v in value or ())
 
 
 def _choice(key: str, value: Any, available: Sequence[str]) -> str:
@@ -76,15 +91,15 @@ def _known_keys(path: str, node: Any, available: Sequence[str]) -> None:
         )
 
 
-def _parse(name: str, node: Any, common: Sequence[str]) -> Stage:
+def _parse(name: str, node: Any, common: tuple[str, ...], own: Any) -> Stage:
     path = f"stages.{name}"
     if not re.fullmatch(r"[\w-]+", name):
         raise ConfigError(f"stage name '{name}' is also a folder: use letters, digits, _ and -")
     _known_keys(path, node, STAGE_KEYS)
-    overrides = [str(o) for o in (*common, *(node.get("overrides") or []))]
+    overrides = (*common, *_strings(f"{path}.overrides", own))
     for override in overrides:
         key = override.lstrip("+~").split("=")[0]
-        if any(key == r or key.startswith(f"{r}.") for r in RESERVED):
+        if any(key == r or key.startswith((f"{r}.", f"{r}/")) for r in RESERVED):
             raise ConfigError(
                 f"{path}.overrides sets '{key}', which the pipeline sets itself; "
                 f"use {path}.init, {path}.freeze or {path}.ckpt"
@@ -103,13 +118,13 @@ def _parse(name: str, node: Any, common: Sequence[str]) -> Stage:
         init = StageInit(
             stage=str(values["from"]),
             ckpt=_choice(f"{path}.init.ckpt", values["ckpt"], CKPTS),
-            weights=_choice(f"{path}.init.weights", values["weights"], INIT_WEIGHTS),
+            weights=cast(Weights, _choice(f"{path}.init.weights", values["weights"], INIT_WEIGHTS)),
             modules=tuple(values["modules"]),
         )
     ckpt = Path(node["ckpt"]).absolute() if node.get("ckpt") else None
     if ckpt and not ckpt.is_file():
         raise ConfigError(f"{path}.ckpt: checkpoint not found: {ckpt}")
-    return Stage(name, tuple(overrides), ckpt, init, tuple(freeze or ()))
+    return Stage(name, overrides, ckpt, init, tuple(freeze or ()))
 
 
 def _in_order(stages: Mapping[str, Stage]) -> list[Stage]:
@@ -135,97 +150,123 @@ def _in_order(stages: Mapping[str, Stage]) -> list[Stage]:
     return list(done.values())
 
 
+def _needed(stages: Sequence[Stage]) -> list[Stage]:
+    needed: list[Stage] = []
+    for stage in reversed(stages):
+        users = [s for s in stages if s.init and s.init.stage == stage.name]
+        if not users or any(u in needed and not u.ckpt for u in users):
+            needed.insert(0, stage)
+    if all(s.ckpt for s in needed):
+        raise ConfigError("nothing to train: every stage has a ckpt")
+    return needed
+
+
 class _Preview:
     """What a stage will produce, known without training it."""
 
-    def __init__(self, stage: Stage) -> None:
-        self.stage = stage
-        self.ckpt: dict[str, Any] | None = None
-        self.model: OmniModel | None = None
-        if stage.ckpt:
-            self.ckpt = read_checkpoint(stage.ckpt)
-            self.cfg: dict[str, Any] = self.ckpt["hyper_parameters"]
-            return
+    def __init__(self, stage: Stage, source: _Preview | None) -> None:
+        self.stage, self.source = stage, source
         path = f"stages.{stage.name}"
         try:
-            composed = compose(stage.overrides)
-        except (HydraException, OmegaConfBaseException) as err:
-            raise ConfigError(f"{path}.overrides: {err}") from err
-        try:
-            self.cfg, _ = resolve_run_config(composed)
-            # The real sizes need the teachers; only the shapes of distillation heads depend on it.
-            self.model = build_student(self.cfg, dict.fromkeys(active_teachers(self.cfg), 1))
-        except (OmniVisionError, OmegaConfBaseException) as err:
+            if stage.ckpt:
+                path = f"{path}.ckpt"
+                self._read(stage.ckpt)
+            else:
+                self._build(stage)
+        except Exception as err:  # whatever fails here would fail when the stage is trained
             raise ConfigError(f"{path}: {err}") from err
 
-    def weights(self, module: str, choice: Any) -> dict[str, Tensor]:
-        if self.ckpt is not None:
-            assert self.stage.ckpt is not None  # noqa: S101 - narrows the type
-            state = student_weights(self.ckpt, self.stage.ckpt, choice)
-        else:
-            assert self.model is not None  # noqa: S101 - narrows the type
-            state = self.model.state_dict()
-        prefix = f"{module}."
-        return {k.removeprefix(prefix): v for k, v in state.items() if k.startswith(prefix)}
+    def _read(self, path: Path) -> None:
+        self.ckpt = read_checkpoint(path)
+        self.model: OmniModel | None = None
+        self.cfg: dict[str, Any] = self.ckpt["hyper_parameters"]
+        self.dims: dict[str, int] = self.ckpt[TEACHER_DIMS]
+
+    def _build(self, stage: Stage) -> None:
+        composed = compose(stage.overrides)
+        if composed.freeze or composed.init.ckpt or composed.ckpt_path:
+            raise ConfigError(
+                "the training config sets freeze, init.ckpt or ckpt_path, for example in its "
+                "experiment; the pipeline sets them itself"
+            )
+        self.cfg, _ = resolve_run_config(composed)
+        if self.cfg["trainer"].get("enable_checkpointing") is False:
+            raise ConfigError("trainer.enable_checkpointing is false, so there is no result")
+        self.dims = self._teacher_dims()
+        self.model = build_student(self.cfg, self.dims)
+
+    def _teacher_dims(self) -> dict[str, int]:
+        """Sizes of the distillation heads, known only once the teachers are loaded.
+
+        Without them, a head is compared as if its teacher had the size of the source's teacher.
+        """
+        dims = dict.fromkeys(active_teachers(self.cfg), 1)
+        for name, task in self.cfg["tasks"].items():
+            if self.source and "teacher" in task:
+                used = self.source.cfg["tasks"].get(name, {}).get("teacher")
+                known = self.source.dims
+                dims[task["teacher"]] = known.get(task["teacher"], known.get(used, 1))
+        return dims
+
+    def weights(self, choice: Weights) -> dict[str, Tensor]:
+        if self.model is None:
+            return student_weights(self.ckpt, str(self.stage.ckpt), choice)
+        if choice == "ema" and not self.cfg.get("ema_decay"):
+            raise ConfigError(f"stage '{self.stage.name}' has no EMA weights: set its ema_decay")
+        return self.model.state_dict()
 
 
 def _check(stages: Sequence[Stage]) -> None:
     previews: dict[str, _Preview] = {}
     for stage in stages:
-        previews[stage.name] = preview = _Preview(stage)
+        source = previews.get(stage.init.stage) if stage.init else None
+        previews[stage.name] = preview = _Preview(stage, source)
         if preview.model is None:  # not trained, so neither init nor freeze is used
             continue
-        select_modules(preview.model, stage.freeze, key=f"stages.{stage.name}.freeze")
-        if stage.init:
-            _check_modules(preview.model, stage.name, stage.init, previews[stage.init.stage])
-        source = stage.init
+        if stage.init and source:
+            _check_modules(preview.model, stage.name, stage.init, source)
+        _check_freeze(preview, stage)
         while source:
-            earlier = previews[source.stage]
-            _check_split(stage.name, preview.cfg["data"], source.stage, earlier.cfg["data"])
-            source = earlier.stage.init
+            _check_split(preview, source)
+            source = None if source.stage.ckpt else source.source
+
+
+def _check_freeze(preview: _Preview, stage: Stage) -> None:
+    assert preview.model is not None  # noqa: S101 - narrows the type
+    key = f"stages.{stage.name}.freeze"
+    frozen = select_modules(preview.model, stage.freeze, key=key)
+    for module in frozen.values():
+        module.requires_grad_(False)
+    if not any(p.requires_grad for p in preview.model.parameters()):
+        raise ConfigError(f"{key} covers every module with parameters: nothing to train")
 
 
 def _check_modules(model: OmniModel, name: str, init: StageInit, source: _Preview) -> None:
-    key = f"stages.{name}.init.modules"
-    for module_name, module in select_modules(model, init.modules, key=key).items():
-        weights = source.weights(module_name, init.weights)
+    key = f"stages.{name}.init"
+    modules = select_modules(model, init.modules, key=f"{key}.modules")
+    try:
+        state = source.weights(init.weights)
+    except ConfigError as err:
+        raise ConfigError(f"{key}.weights: {err}") from err
+    for module_name, module in modules.items():
+        prefix = f"{module_name}."
+        weights = {k.removeprefix(prefix): v for k, v in state.items() if k.startswith(prefix)}
         if not weights:
-            raise ConfigError(f"{key}: stage '{init.stage}' has no weights for '{module_name}'")
-        if module_name.split(".")[0] == "tasks":
-            continue  # the size of a distillation head is known only once its teacher is loaded
+            raise ConfigError(
+                f"{key}.modules: stage '{init.stage}' has no weights for '{module_name}'"
+            )
         if problems := weight_differences(module.state_dict(), weights):
             shown = "\n  ".join(problems[:5])
             raise ConfigError(
-                f"{key}: '{module_name}' does not match stage '{init.stage}':\n  {shown}"
+                f"{key}.modules: '{module_name}' does not match stage '{init.stage}':\n  {shown}"
             )
 
 
-def _check_split(name: str, data: Mapping[str, Any], source: str, other: Mapping[str, Any]) -> None:
-    """Refuse a source stage that may have trained on scenes this stage validates on."""
-
-    def split(d: Mapping[str, Any]) -> dict[str, Any] | None:
-        if "val_scenes" in d:  # nuScenes; checkpoints from before `val_split` used `last`
-            if d.get("val_split", "last") == "official":
-                return {"val_split": "official", "version": d["version"]}
-            return {"val_split": "last", "val_scenes": d["val_scenes"], "version": d["version"]}
-        if "val_fraction" in d:
-            return {"root": str(d["root"]), "val_fraction": d["val_fraction"]}
-        return None
-
-    mine, theirs = split(data), split(other)
-    if mine is None or theirs is None or mine == theirs:
-        return
-    if ("root" in mine or "root" in theirs) and mine.get("root") != theirs.get("root"):
-        return  # other images
-    full, mini = ({"val_split": "official", "version": f"v1.0-{v}"} for v in ("trainval", "mini"))
-    if (theirs, mine) == (full, mini):
-        return  # mini's val scenes are all in the val scenes of trainval; its train scenes are not
-    raise ConfigError(
-        f"stages.{name} validates on {_show(mine)}, but it starts from stage '{source}', which "
-        f"used {_show(theirs)}. '{source}' may have trained on the validation data of '{name}'; "
-        "set the same split in both"
-    )
-
-
-def _show(split: Mapping[str, Any]) -> str:
-    return " ".join(f"data.{k}={v}" for k, v in split.items())
+def _check_split(target: _Preview, source: _Preview) -> None:
+    if found := leaks(source.cfg, target.cfg):
+        more = f" and {len(found) - 5} more" if len(found) > 5 else ""
+        raise ConfigError(
+            f"stages.{target.stage.name} validates on data that stage '{source.stage.name}' may "
+            f"have trained on: {', '.join(found[:5])}{more}. "
+            f"It starts from '{source.stage.name}', so use the same split in both"
+        )
