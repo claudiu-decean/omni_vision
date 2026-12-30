@@ -27,12 +27,12 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC19 | AC3.3 | integration | test_50_steps_cpu_synthetic_loss_decreases | tests/integration/test_training_converges.py | green |
 | TC20 | AC3.4 | unit | test_dense_loss_resizes_student_to_teacher_grid | tests/unit/test_distill_task.py | green |
 | TC21 | AC3.5 | unit | test_pretrained_false_does_not_download | tests/unit/test_backbone.py | green |
-| TC22 | AC4.1 | unit | test_trainer_cfg_maps_accelerator_and_precision | tests/unit/test_device.py | planned |
-| TC23 | AC4.1 | unit | test_mps_trainer_sets_mps_fallback_env | tests/unit/test_device.py | planned |
-| TC24 | AC4.2 | unit | test_unavailable_accelerator_fails_fast | tests/unit/test_device.py | planned |
-| TC25 | AC4.3 | unit | test_auto_prefers_cuda_then_mps_then_cpu_and_logs | tests/unit/test_device.py | planned |
+| TC22 | AC4.1 | unit | test_trainer_cfg_maps_accelerator_and_precision | tests/unit/test_device.py | green |
+| TC23 | AC4.1 | unit | test_mps_trainer_sets_mps_fallback_env | tests/unit/test_device.py | green |
+| TC24 | AC4.2 | unit | test_unavailable_accelerator_fails_fast | tests/unit/test_device.py | green |
+| TC25 | AC4.3 | unit | test_auto_prefers_cuda_then_mps_then_cpu_and_logs | tests/unit/test_device.py | green |
 | TC26 | AC4.4 | e2e (manual) | make train-poc on M6 with nuScenes-mini, 1 epoch | n/a (evidence in status.md) | planned |
-| TC27 | AC4.4 | integration | test_mps_smoke_train_steps (marker mps) | tests/integration/test_mps_smoke.py | planned |
+| TC27 | AC4.4 | integration | test_mps_smoke_train_steps (marker mps) | tests/integration/test_mps_smoke.py | green |
 | TC28 | AC5.1 | integration | test_nuscenes_yields_only_camera_keyframes | tests/integration/test_nuscenes.py | planned |
 | TC29 | AC5.1 | integration | test_nuscenes_camera_filter_configurable | tests/integration/test_nuscenes.py | planned |
 | TC30 | AC5.1 | integration | test_nuscenes_split_scene_disjoint | tests/integration/test_nuscenes.py | planned |
