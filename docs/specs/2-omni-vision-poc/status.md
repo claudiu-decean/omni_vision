@@ -30,6 +30,7 @@
 | 2026-12-30 | Build T5.1, T5.2, T5.4 (#7) | green | nuScenes reader, transforms and download script. On the real `v1.0-mini`: 1944 train and 480 val images, split by scene, 448×256 batches |
 | 2026-12-30 | Build T5.3 (#7) | green | `image_folder` dataset and `waymo` stub; #7 complete |
 | 2026-12-30 | Build T8 (#10) | green | 158 tests passed, coverage 99%. CLI on a real-size `convnext_tiny` student trained for 5 steps with SigLIP2: ONNX abs 2.9e-6; CoreML fp16 rel 0.97% (limit 2%); CoreML fp32 abs 9.2e-6 |
+| 2026-12-30 | Build T6.1, T6.2 (#8) | green | MLflow and W&B loggers, redaction, best and last checkpoints, resume. Real CLI runs passed with MLflow (SQLite) and with W&B 0.32 offline. TC37 waits for the PCA image (T6.4) |
 
 ## Decisions
 - 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.
@@ -52,6 +53,5 @@
 
 ## Follow-ups (out of scope)
 - Release PR #15 gets no checks: release-please opens it with `GITHUB_TOKEN`. Needs a PAT or GitHub App token in `.github/workflows/` (needs approval).
-- `logger=none` is required for training until T6 (#8).
 - A real CUDA verification run on a cloud GPU (AC4.1 for CUDA).
 - Detection and planning heads, a lidar encoder and a Waymo loader go in later specs.

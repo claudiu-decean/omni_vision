@@ -43,9 +43,9 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC35 | AC5.5 | unit | test_waymo_stub_not_implemented_points_to_adapter | tests/unit/test_waymo_stub.py | green |
 | TC36 | AC5.6 | integration | test_download_script_without_creds_exits_nonzero_with_instructions | tests/integration/test_download_script.py | green |
 | TC37 | AC6.1 | integration | test_mlflow_run_has_config_sha_losses_ckpt_pca | tests/integration/test_tracking.py | planned |
-| TC38 | AC6.2 | unit | test_wandb_without_key_forces_offline | tests/unit/test_loggers.py | planned |
-| TC39 | AC6.3 | integration | test_logger_none_writes_nothing | tests/integration/test_tracking.py | planned |
-| TC40 | AC6.4 | integration | test_best_last_ckpt_saved_and_resume | tests/integration/test_tracking.py | planned |
+| TC38 | AC6.2 | unit | test_wandb_without_key_forces_offline | tests/unit/test_loggers.py | green |
+| TC39 | AC6.3 | integration | test_logger_none_writes_nothing | tests/integration/test_tracking.py | green |
+| TC40 | AC6.4 | integration | test_best_last_ckpt_saved_and_resume | tests/integration/test_tracking.py | green |
 | TC41 | AC6.4 | unit | test_ckpt_loads_with_weights_only | tests/unit/test_checkpoint.py | green |
 | TC42 | AC7.1 | integration | test_eval_writes_agreement_json_per_teacher | tests/integration/test_eval_cli.py | planned |
 | TC43 | AC7.2 | integration | test_eval_zero_shot_agreement_from_prompt_yaml | tests/integration/test_eval_cli.py | planned |
@@ -61,7 +61,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | planned |
 | TC54 | AC10.3 | unit | test_gated_repo_without_token_raises_actionable_error | tests/unit/test_teachers_hf.py | green |
 | TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | SigLIP2 green locally; DINOv3 waits for HF access |
-| TC56 | NFR-security | unit | test_config_snapshot_redacts_token_and_key_fields | tests/unit/test_loggers.py | planned |
+| TC56 | NFR-security | unit | test_config_snapshot_redacts_token_and_key_fields | tests/unit/test_loggers.py | green |
 | TC57 | NFR-repro | unit | test_same_seed_same_first_step_loss_cpu | tests/unit/test_lightning_module.py | green |
 | TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | planned |
 | TC59 | NFR-perf-CI | CI | test job duration < 5 min (`pytest --durations`, CI timing) | .github/workflows/ci.yml | planned |

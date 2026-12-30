@@ -1,7 +1,7 @@
-"""Build the Lightning ``Trainer`` and logger from ``cfg.trainer`` and ``cfg.logger``.
+"""Build the Lightning ``Trainer`` from ``cfg.trainer``.
 
-The accelerator comes from the device layer (``omni_vision.utils.device``); experiment
-tracking (#8) adds the MLflow and W&B loggers.
+The accelerator comes from the device layer (``omni_vision.utils.device``), the logger from
+``omni_vision.training.loggers``.
 """
 
 from __future__ import annotations
@@ -11,30 +11,41 @@ from pathlib import Path
 from typing import Any, Literal
 
 import lightning as pl
+from lightning.pytorch.callbacks import ModelCheckpoint
+from lightning.pytorch.loggers import Logger
 
-from omni_vision.core.errors import ConfigError
 from omni_vision.utils.device import DeviceChoice, trainer_kwargs
 
 
-def build_logger(cfg: Mapping[str, Any]) -> Literal[False]:
-    name = cfg.get("name", "none")
-    if name == "none":
-        return False
-    raise ConfigError(
-        f"logger '{name}' is not available yet (experiment tracking lands in #8); use logger=none"
+def checkpoint_callback(trainer_cfg: Mapping[str, Any], out_dir: Path) -> ModelCheckpoint:
+    """Save ``best.ckpt`` (lowest ``val/loss``) and ``last.ckpt``.
+
+    Without validation there is no ``val/loss``, so both are the latest checkpoint.
+    """
+    validates = trainer_cfg.get("limit_val_batches") != 0
+    return ModelCheckpoint(
+        dirpath=out_dir / "checkpoints",
+        filename="best",
+        monitor="val/loss" if validates else None,
+        save_top_k=1,
+        save_last=True,
+        auto_insert_metric_name=False,
     )
 
 
 def build_trainer(
     trainer_cfg: Mapping[str, Any],
-    logger_cfg: Mapping[str, Any],
+    logger: Logger | Literal[False],
     out_dir: Path,
     device: DeviceChoice,
     callbacks: Sequence[pl.Callback] = (),
 ) -> pl.Trainer:
+    saver = [checkpoint_callback(trainer_cfg, out_dir)]
+    if not trainer_cfg.get("enable_checkpointing", True):
+        saver = []
     return pl.Trainer(
-        logger=build_logger(logger_cfg),
-        callbacks=list(callbacks),
+        logger=logger,
+        callbacks=[*saver, *callbacks],
         default_root_dir=str(out_dir),
         **trainer_kwargs(trainer_cfg, device),
     )

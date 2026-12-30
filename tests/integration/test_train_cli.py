@@ -40,7 +40,7 @@ def test_cli_override_applied_and_snapshotted(
     assert snap.data.batch_size == 2
     assert "tasks.distill_siglip2.weight=0.5" in (snapshot.parent / "overrides.yaml").read_text()
 
-    (ckpt_path,) = snapshot.parent.parent.glob("checkpoints/*.ckpt")
+    ckpt_path = snapshot.parent.parent / "checkpoints" / "last.ckpt"
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
     assert ckpt["hyper_parameters"]["tasks"]["distill_siglip2"]["weight"] == 0.5
     assert ckpt["hyper_parameters"]["data"]["batch_size"] == 2
@@ -64,11 +64,3 @@ def test_removing_task_drops_head_and_loss_and_trains(
     logged = set(trainer.callback_metrics)
     assert "train/distill_dinov3/loss" in logged
     assert not any("siglip2" in k for k in logged)
-
-
-def test_non_none_logger_points_to_followup(tiny_overrides: list[str], tmp_path: Path) -> None:
-    from omni_vision.core.errors import ConfigError
-
-    cfg = compose([*tiny_overrides, "logger=mlflow"])
-    with pytest.raises(ConfigError, match="logger=none"):
-        train(cfg, out_dir=tmp_path)
