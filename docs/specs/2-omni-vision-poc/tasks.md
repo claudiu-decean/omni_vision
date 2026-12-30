@@ -40,7 +40,9 @@ See design.md, "Revision 2". Every step ends green: `make lint typecheck test`. 
 
 **Order (riskiest first after the quick unblocker):** T3 → T4 → T8 → T5 → T6 → T9 → T7 → T10. T3, T4, T5, T6 and T8 depend only on T2 and are tagged `[P]`; T9 needs T4 and T5; T7 needs T4 and T6.
 
-**Approval needed before T4, T6 and T8:** the new dependencies in design.md. T3 and T5 need none.
+**Approvals:** the new dependencies were approved with revision 2. Revision 3 (D10–D16) was approved on 2026-12-30, with option A for D15.
+
+**Revision 3 status:** T3 is done (#23). Next is T4. The owner should request DINOv3 access and download nuScenes-mini now, because T10.3 needs both.
 
 ## T3 [P]: Device and precision layer for CUDA, MPS and CPU (covers AC4.1, AC4.2, AC4.3)
 Sub-issue #5. Depends on T2. One PR.
@@ -59,7 +61,7 @@ A 5-step train on MPS (marker `mps`, skipped elsewhere). It logs which ops fell 
 - Done: CI green; TC27 output pasted in the PR description
 
 ## T4 [P]: DINOv3 and SigLIP2 teacher wrappers (covers AC3.1, AC10.3)
-Sub-issue #6. Depends on T2. Needs `transformers` approved. Two PRs (T4.1–T4.2, then T4.3–T4.4).
+Sub-issue #6. Depends on T2. Adds `transformers>=5,<6` (D16). Two PRs (T4.1–T4.2, then T4.3–T4.4).
 ### T4.1 Access errors
 `load_hf(model_cls, model_id, revision)` with `trust_remote_code=False`; maps gated, 401 and offline errors to `TeacherAccessError` with the licence URL and `export HF_TOKEN=…`.
 - Tests: TC54 (mocked `GatedRepoError`)
@@ -69,26 +71,30 @@ Sub-issue #6. Depends on T2. Needs `transformers` approved. Two PRs (T4.1–T4.2
 - Tests: new unit tests for shapes and token slicing; TC15 for the new class
 - Files: `teachers/dinov3.py`, `components.py`, `tests/unit/test_teacher_dinov3.py`
 ### T4.3 SigLIP2 wrapper
-`siglip2` teacher: mean/std 0.5, `interpolate_pos_encoding=True`; summary = pooled MAP-head embedding; dense = vision `last_hidden_state` reshaped; `encode_text(prompts) -> [P,768]`. Tested with a tiny random `SiglipConfig`.
+`siglip2` teacher: mean/std 0.5, `interpolate_pos_encoding=True`; summary = pooled MAP-head embedding; dense = vision `last_hidden_state` reshaped; `encode_text(prompts) -> [P,768]`, available only with `load_text: true` (D14). Tested with a tiny random `SiglipConfig`.
 - Tests: new unit tests for shapes, interpolation at 448×256, `encode_text`; TC15
 - Files: `teachers/siglip2.py`, `components.py`, `tests/unit/test_teacher_siglip2.py`
 ### T4.4 Pinned configs and real-model test
-Pin `revision` to commit hashes in `configs/teachers/{dinov3_vitb16,siglip2_base}.yaml`.
-- Tests: TC55 (marker `network`; run locally with `HF_TOKEN`, evidence in the PR)
+Pin `revision` to commit hashes in `configs/teachers/{dinov3_vitb16,siglip2_base}.yaml`. Heads on 2026-12-30: DINOv3 `5931719e67bbdb9737e363e781fb0c67687896bc`, SigLIP2 `3f9f96cb90da5dbc758b01813f2f6f1aee24c1ab`.
+- Tests: TC61 (each revision is 40 hex characters); TC55 (marker `network`; run locally with `HF_TOKEN`, evidence in the PR)
 - Files: `configs/teachers/*.yaml`, `tests/integration/test_real_teachers.py`
 
 ## T8 [P]: Export CLI for ONNX and CoreML with a parity check (covers AC8.1, AC8.2, AC8.3)
-Sub-issue #10. Depends on T2 (checkpoints already carry hparams). Needs the `export` extra approved. Two PRs.
-### T8.1 Export spike and wrapper
-`ExportWrapper` plus `torch.export.export` on a `convnext_atto` student (D4). First commit is the spike; if an op fails, stop and report before building further.
+Sub-issue #10. Depends on T2. Adds the `export` extra (D16). Two PRs (T8.0–T8.2, then T8.3).
+### T8.0 Teacher dimensions and student loader
+Store `teacher_dims` in the checkpoint (D10) and add `load_student` (D11), without EMA until T6.3.
+- Tests: TC41, TC62
+- Files: `training/checkpoint.py`, `training/module.py`, `tests/unit/test_checkpoint.py`
+### T8.1 Export wrapper
+`ExportWrapper` plus `torch.export.export` on a `convnext_atto` student (D4). The revision 3 spike already showed that every op converts.
 - Tests: TC48 (graph has no teacher parameters)
 - Files: `src/omni_vision/export/wrapper.py`, `tests/integration/test_export.py`
 ### T8.2 ONNX and the CLI
-`cli/export.py ckpt=… format=onnx`: loads `hyper_parameters` and the `model.*` weights with `weights_only=True`, exports opset ≥ 17 with `dynamo=True`, then checks onnxruntime parity at atol 1e-3. Add the `export` extra to `pyproject.toml` and `make setup`.
-- Tests: TC45, TC41 (checkpoint loads with `weights_only=True`)
-- Files: `cli/export.py`, `export/onnx.py`, `pyproject.toml`, `Makefile`, `tests/unit/test_checkpoint.py`
+`cli/export.py ckpt=… format=onnx`: uses `load_student`, exports opset ≥ 17 with `dynamo=True`, then checks onnxruntime parity at atol 1e-3. Add the `export` extra to `pyproject.toml` and `make setup`.
+- Tests: TC45
+- Files: `cli/export.py`, `export/onnx.py`, `pyproject.toml`, `Makefile`
 ### T8.3 CoreML
-`format=coreml` on macOS: `coremltools.convert` of the exported program as an mlprogram; parity at atol 1e-2. Elsewhere a clear `RuntimeError`.
+`format=coreml` on macOS: `coremltools.convert` of the exported program as an mlprogram, with `precision=fp16|fp32` and the D15 option A tolerances: 2% relative for fp16, 1e-2 absolute for fp32. Elsewhere a clear `RuntimeError`.
 - Tests: TC46 (`skipif not darwin`, run locally), TC47
 - Files: `export/coreml.py`, `tests/unit/test_export.py`
 
@@ -110,35 +116,39 @@ Train: random resized crop to 448×256 (scale 0.6–1, ratio ≈1.75) plus horiz
 - Tests: TC36 (runs the script with `bash` in a subprocess)
 
 ## T6 [P]: Experiment tracking, checkpoints and run guards (covers AC6.1–AC6.4, NFR security and observability)
-Sub-issue #8. Depends on T2. Needs `mlflow` (and the `wandb` extra) approved. Two PRs (T6.1–T6.2, then T6.3).
+Sub-issue #8. Depends on T2. Adds `mlflow` and the `wandb` extra. Two PRs (T6.1–T6.2, then T6.3–T6.4).
 ### T6.1 Logger factory and redaction
-Move `build_logger` to `training/loggers.py` (D1): `none`, `mlflow`, `wandb` (offline without a key). `redact(cfg)` per D5.
+Move `build_logger` to `training/loggers.py` (D1): `none`, `mlflow`, `wandb` (offline without a key). `redact(cfg)` per D5 and D13, including URL credentials and the hparams Lightning would otherwise log.
 - Tests: TC38, TC56, TC39
 - Files: `training/loggers.py`, `training/trainer.py`, `tests/unit/test_loggers.py`
 ### T6.2 MLflow run contents and checkpoints
 Log the redacted resolved config, git SHA and versions; `ModelCheckpoint` best (on `val/loss`) and last; `ckpt_path=` resume.
 - Tests: TC37 (local file or SQLite store in `tmp_path`), TC40
 - Files: `training/loggers.py`, `cli/train.py`, `tests/integration/test_tracking.py`
-### T6.3 PCA images, EMA and run guards
-PCA image callback (D6), EMA of student weights (configurable, used by `experiment/poc_distill`), non-finite-loss guard (D8).
+### T6.3 EMA of the student
+Callback per D12 (configurable, used by `experiment/poc_distill`); `load_student` learns `weights=ema`.
+- Tests: TC63
+- Files: `training/ema.py`, `training/checkpoint.py`, `tests/unit/test_ema.py`
+### T6.4 PCA images and run guards
+PCA image callback (D6), non-finite-loss guard (D8).
 - Tests: TC58 (throughput and memory logged), TC60 (non-finite loss stops the run with a message), the PCA part of TC37
 - Files: `training/callbacks.py`, `training/module.py`, `tests/unit/test_callbacks.py`
 
 ## T9: Offline teacher-feature cache (covers AC9.1, AC9.2, AC9.3)
-Sub-issue #11. Depends on T4 and T5. One PR.
+Sub-issue #11. Depends on T4 and T5. One PR per step if the total exceeds 400 lines.
 ### T9.1 Cache writer
-`cli/cache_teachers.py data=… out=…`: runs the active teachers on the val-style transform and writes fp16 safetensors shards plus `manifest.json` (D7).
+`cli/cache_teachers.py data=… out=…`: runs the active teachers on the val-style transform and writes fp16 safetensors shards plus `manifest.json` (D7), which also records each teacher's `embed_dim` (D10) and resolved revision. Covers both splits and prints a size estimate first.
 - Tests: TC49
 - Files: `cache/writer.py`, `cli/cache_teachers.py`, `tests/integration/test_teacher_cache.py`
 ### T9.2 Offline reader and guards
-The datamodule joins cached targets into the batch; offline mode builds no teacher; manifest mismatch or `data.augment=true` raises `TeacherCacheMismatchError` listing the differing keys.
+The datamodule joins cached targets into the batch; offline mode builds no teacher and takes dimensions from the manifest (D10); manifest mismatch or `data.augment=true` raises `TeacherCacheMismatchError` listing the differing keys.
 - Tests: TC50, TC51
-- Files: `cache/reader.py`, `data/datamodule.py`, `training/module.py`
+- Files: `cache/reader.py`, `data/datamodule.py`, `training/module.py`, `teachers/base.py`
 
 ## T7: Evaluation CLI: teacher agreement, zero-shot, PCA (covers AC7.1, AC7.2, AC7.3, AC2.4)
 Sub-issue #9. Depends on T4 (SigLIP2 text tower) and T6 (tracker). One or two PRs.
 ### T7.1 Agreement metrics and the CLI
-`cli/eval.py ckpt=…`: per-teacher mean summary and dense cosine similarity on the val split, to `eval.json` and the tracker.
+`cli/eval.py ckpt=…`: loads through `load_student` (D11), then reports per-teacher mean summary and dense cosine similarity on the val split, to `eval.json` and the tracker.
 - Tests: TC42
 - Files: `eval/metrics.py`, `cli/eval.py`, `tests/integration/test_eval_cli.py`
 ### T7.2 Zero-shot
@@ -155,9 +165,13 @@ Sub-issue #12. Depends on all of the above.
 `experiment/poc_distill.yaml` final values (448×256, batch from the trainer config, 20 epochs, EMA); `make train-poc`, `make eval`, `make export`.
 - Files: `configs/experiment/poc_distill.yaml`, `Makefile`
 ### T10.2 Docs and runbook
-README: quickstart, data and model licences and gating (NFR licensing). AGENTS.md: commands and the `components` rule. `scripts/cloud_gpu_run.sh` and `docs/runbooks/cloud-gpu.md`.
+README: quickstart, data and model licences and gating (NFR licensing), and secrets through the environment only (D13). AGENTS.md: commands and the `components` rule. `scripts/cloud_gpu_run.sh` and `docs/runbooks/cloud-gpu.md`, which states the minimum NVIDIA driver for `TORCH=cu132` (#12 comment; look it up in NVIDIA's CUDA 13.2 release notes).
 ### T10.3 Verify all ACs end to end
+**Needs the owner first:** DINOv3 access with `HF_TOKEN`, and nuScenes-mini on disk. Without both, #12 and #2 stay open.
 TC26 (real PoC run on the M6, ≥1 epoch on nuScenes-mini: record epochs, img/s, peak memory, final losses), TC53 (ruleset check), TC59 (CI test job < 5 min). Record evidence in `status.md`, tick the epic checklist, and close #2.
+
+## Outside the epic: #13 Pillow CVE
+Blocked upstream: no fixed Pillow release exists. Re-check at T10. When one ships, run `uv lock --upgrade-package pillow`, drop `AUDIT_IGNORE` from the Makefile and confirm `make audit` passes.
 
 ## Coverage check (remaining)
 | AC / NFR | Tasks | Test cases |
@@ -166,14 +180,14 @@ TC26 (real PoC run on the M6, ≥1 epoch on nuScenes-mini: record epochs, img/s,
 | AC4.1–AC4.3 | T3.1, T3.2 | TC22–TC25 |
 | AC4.4 | T3.3, T10.3 | TC27, TC26 |
 | AC5.1–AC5.6 | T5.1–T5.4 | TC28–TC36 |
-| AC6.1–AC6.4 | T6.1–T6.3 | TC37–TC40 |
+| AC6.1–AC6.4 | T6.1–T6.4, T8.0 | TC37–TC41, TC63 |
 | AC7.1–AC7.3 | T7.1–T7.3 | TC42–TC44 |
-| AC8.1–AC8.3 | T8.1–T8.3 | TC41, TC45–TC48 |
+| AC8.1–AC8.3 | T8.0–T8.3 | TC45–TC48, TC62 |
 | AC9.1–AC9.3 | T9.1, T9.2 | TC49–TC51 |
 | AC10.2 | T10.3 | TC53 |
-| AC10.3 | T4.1, T4.4 | TC54, TC55 |
+| AC10.3 | T4.1, T4.4 | TC54, TC55, TC61 |
 | NFR security | T6.1 | TC56 |
-| NFR observability | T6.3 | TC58, TC60 |
+| NFR observability | T6.4 | TC58, TC60 |
 | NFR perf-CI | T10.3 | TC59 |
 
 Every non-green test case in test-plan.md is owned above. No orphan tasks: T10.1 and T10.2 serve AC4.4 and the licensing NFR.
