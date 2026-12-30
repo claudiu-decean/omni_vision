@@ -100,4 +100,12 @@ markers = [
   "mps: needs an Apple GPU (auto-skipped elsewhere)",
   "slow: long-running (deselected by default)",
 ]
-filterwarnings = ["error", "ignore::DeprecationWarning:lightning.*", "ignore::DeprecationWarning:pkg_resources.*"]
+filterwarnings = [
+  "error",
+  "ignore::DeprecationWarning:lightning.*",
+  "ignore::DeprecationWarning:pkg_resources.*",
+  # Lightning's advisory hints (idle GPU, few loader workers, log interval) are expected in tiny CPU tests.
+  "ignore::lightning.fabric.utilities.warnings.PossibleUserWarning",
+  # Lightning 2.6 still uses torch's deprecated pytree LeafSpec; drop once Lightning updates.
+  "ignore:`isinstance\\(treespec, LeafSpec\\)` is deprecated:FutureWarning",
+]

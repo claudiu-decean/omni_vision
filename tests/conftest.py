@@ -1,0 +1,34 @@
+"""Shared fixtures: a tiny, offline, CPU-only training config."""
+
+from __future__ import annotations
+
+import pytest
+
+# Random-init ConvNeXt-atto student, two seeded tiny_vit teachers, synthetic 64x128 data,
+# CPU trainer, no tracker, no warmup. Nothing is downloaded.
+TINY_OVERRIDES: tuple[str, ...] = (
+    "model.encoders.image.model_name=convnext_atto",
+    "model.encoders.image.pretrained=false",
+    "model.encoders.image.drop_path_rate=0.0",
+    "model.neck.out_channels=32",
+    "teachers@teachers.dinov3=tiny_vit",
+    "teachers@teachers.siglip2=tiny_vit",
+    "teachers.siglip2.seed=1",
+    "tasks.distill_dinov3.hidden_dim=32",
+    "tasks.distill_siglip2.hidden_dim=32",
+    "data=synthetic",
+    "data.image_size=[64,128]",
+    "data.num_train=16",
+    "data.num_val=4",
+    "trainer=cpu",
+    "trainer.log_every_n_steps=1",
+    "+trainer.enable_progress_bar=false",
+    "+trainer.enable_model_summary=false",
+    "logger=none",
+    "optim.warmup_steps=0",
+)
+
+
+@pytest.fixture
+def tiny_overrides() -> list[str]:
+    return list(TINY_OVERRIDES)

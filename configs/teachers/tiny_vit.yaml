@@ -1,0 +1,4 @@
+name: tiny_vit  # random, seeded ViT-like teacher for tests and smoke runs (no download)
+embed_dim: 32
+patch_size: 16
+seed: 0

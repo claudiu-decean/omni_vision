@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test build audit run clean
+.PHONY: help setup lint format typecheck test build audit run train clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-10s %s\n",$$1,$$2}'
@@ -41,6 +41,9 @@ audit: ## Vulnerability audit of dependencies
 
 run: ## Run the app
 	$(RUN) python -m omni_vision
+
+train: ## Train; pass Hydra overrides via ARGS, e.g. make train ARGS="experiment=poc_distill"
+	$(RUN) python -m omni_vision.cli.train $(ARGS)
 
 clean:
 	rm -rf dist .pytest_cache .mypy_cache .ruff_cache coverage .coverage

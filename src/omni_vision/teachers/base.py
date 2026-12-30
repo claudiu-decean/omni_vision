@@ -38,7 +38,9 @@ class TeacherProvider:
     precomputed ``teacher/<name>/{summary,dense}`` entries from the batch (see T9)."""
 
     def __init__(
-        self, teachers: Mapping[str, nn.Module], mode: Literal["online", "offline"] = "online"
+        self,
+        teachers: Mapping[str, nn.Module] | nn.ModuleDict,
+        mode: Literal["online", "offline"] = "online",
     ) -> None:
         if mode not in ("online", "offline"):
             raise ValueError(f"teacher_provider.mode must be 'online' or 'offline', got {mode!r}")
