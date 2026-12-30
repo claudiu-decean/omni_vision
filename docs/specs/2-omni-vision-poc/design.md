@@ -1,0 +1,198 @@
+# Design 2: omni-vision PoC
+
+- **Spec:** ./spec.md · **Status:** Approved (2026-12-30, @claudiu-decean) · **Date:** 2026-12-30
+- **ADRs:** [0002 Hydra + Lightning + registry](../../adr/0002-hydra-lightning-registry.md) · [0003 nuScenes first](../../adr/0003-nuscenes-first-dataset.md) · [0004 Multi-teacher feature distillation](../../adr/0004-multi-teacher-feature-distillation.md)
+
+## Context
+This is a greenfield package; the only code so far is a scaffold. Forces from the spec:
+- Everything is YAML-driven (S1).
+- The model takes a dict of modalities and returns a dict of task outputs (S2).
+- Training is identical on CUDA, MPS and CPU (S4).
+- Tests run offline and on CPU in under 5 minutes (S10).
+- The default resolution is 448×256, the MPS batch is 16 on the 32 GB M6, and CUDA will be checked on a cloud GPU later.
+- Later specs add detection and planning heads and more modalities, so extension points matter more than PoC speed.
+
+## Options considered
+| Option | Summary | Pros | Cons | Risk | Effort |
+|---|---|---|---|---|---|
+| **A** | Hydra/OmegaConf configs, a component **registry** (`name:` keys), PyTorch Lightning trainer | Composable YAML and CLI overrides; Lightning handles CUDA/MPS/CPU, AMP, DDP, checkpointing and loggers; the registry means a config cannot import arbitrary code | Two frameworks to learn; Lightning abstractions get in the way of unusual loops | Low | M |
+| B | Plain PyTorch loop, Pydantic-validated YAML | Minimal deps, full control, strong validation | Device, precision, DDP, checkpoint and logger code must be written and maintained, which duplicates Lightning; no config composition | Med (bugs in hand-written infrastructure) | L |
+| C | Build on MMEngine/MMDetection, or fork the RADIO research code | Detection heads available later | Heavy, MPS support weak, config DSL is Python and not YAML, research-code licence and quality | High | M |
+
+**Decision: A.** It meets S1, S4 and S10 with mainstream, maintained tools, and it is reversible: the model and task code are plain `nn.Module`s with no Lightning imports, so they can be moved to another trainer. See ADR-0002.
+
+## Architecture
+```mermaid
+flowchart LR
+  subgraph Data
+    DS[Dataset adapters<br/>nuscenes · image_folder · synthetic · waymo stub] --> DM[OmniDataModule<br/>transforms 448×256]
+    TC[(Teacher cache<br/>safetensors)] -. offline mode .-> DM
+  end
+  DM -->|Batch dict| LM
+  subgraph LM[OmniLightningModule]
+    direction LR
+    subgraph OM[OmniModel  ← exported]
+      ENC[ModalityEncoders<br/>image→ConvNeXt-T · dummy_lidar] --> FUS[Fusion sum@s16] --> NECK[FPN-lite neck<br/>dense s16 + summary]
+      NECK --> H1[Task head distill_dinov3]
+      NECK --> H2[Task head distill_siglip2]
+      NECK -.-> HN[future: detection / planning]
+    end
+    TP[TeacherProvider<br/>online: DINOv3, SigLIP2 frozen<br/>offline: from batch] --> LOSS
+    H1 --> LOSS[Task losses + weighting]
+    H2 --> LOSS
+  end
+  LM --> LOG[Logger: MLflow / W&B / none<br/>ckpts, PCA images]
+  CKPT[(checkpoint)] --> EVAL[cli.eval<br/>agreement · zero-shot · PCA]
+  CKPT --> EXP[cli.export<br/>ONNX · CoreML]
+```
+
+## Interfaces
+All public types live in `omni_vision.core.types`.
+
+```python
+Batch = dict[str, Any]
+# "image": Tensor[B,3,H,W] float32 in [0,1]. Each network normalizes internally,
+#          so export and inference take raw [0,1] RGB.
+# "lidar"... optional modalities
+# "meta":  list[dict] (sample_token, camera, scene_token, scene_description, ...)
+# "teacher/<name>/summary|dense": present only in offline mode
+
+@dataclass
+class Features:
+    dense: Tensor            # [B, C_n, H/16, W/16]   (C_n = neck.out_channels, default 512)
+    summary: Tensor          # [B, C_s]               (C_s = 768, pooled stage 4)
+    pyramid: list[Tensor]    # backbone stages, strides 4/8/16/32 (for future detection heads)
+
+TeacherOutput = dict[str, Tensor]   # {"summary": [B,D], "dense": [B,D,h,w]}
+TaskOutput = dict[str, Tensor]      # task-specific; distill: {"summary","dense"}
+ModelOutput = dict[str, TaskOutput] # keyed by task name
+```
+
+**Registry** (`omni_vision.core.registry`). Configs select a component with a `name:` key; the remaining keys are passed as keyword arguments. Hydra's `_target_` is **not** used, so a config cannot import arbitrary code.
+```python
+register(group: Literal["modality","backbone","neck","fusion","head","task","teacher","dataset","loss"], name: str) -> Callable[[T], T]
+build(group: str, cfg: Mapping[str, Any], **extra) -> Any   # raises UnknownComponentError(group, name, available)
+```
+
+**Model**
+```python
+class ModalityEncoder(nn.Module):           # registry "modality"
+    modality: ClassVar[str]; stride: int = 16; out_channels: int
+    def forward(self, x: Tensor) -> Tensor | list[Tensor]
+class OmniModel(nn.Module):
+    def __init__(self, encoders: nn.ModuleDict, neck: nn.Module, fusion: nn.Module, tasks: nn.ModuleDict) -> None
+    def features(self, inputs: Mapping[str, Tensor]) -> Features
+    def forward(self, inputs: Mapping[str, Tensor]) -> ModelOutput
+```
+- The `image` encoder wraps a timm backbone (`features_only=True`, `out_indices=(0,1,2,3)`) and returns the pyramid.
+- Other encoders return stride-16 maps. The fusion step projects them with a 1×1 convolution and adds them to the neck's dense map.
+- `forward` checks that `H % 32 == 0` and `W % 32 == 0` (AC2.5). It also checks that each task's `requires` modalities are present, raising `MissingModalityError(task, modality)` otherwise (AC2.2).
+
+**Tasks** (`omni_vision.tasks`)
+```python
+class Task(nn.Module):                      # registry "task"
+    name: str; requires: tuple[str, ...]; weight: float
+    def forward(self, f: Features) -> TaskOutput
+    def loss(self, out: TaskOutput, target: TeacherOutput) -> dict[str, Tensor]   # {"loss", "summary_cos", "summary_l1", "dense_cos"}
+    def metrics(self, out: TaskOutput, target: TeacherOutput) -> dict[str, Tensor]
+class DistillFeatureTask(Task):             # "distill_feature"
+    # teacher: str. Summary adaptor: MLP C_s→hidden→D. Dense adaptor: 1×1-conv MLP C_n→hidden→D.
+    # loss = w_sc·(1−cos) + w_sl·smoothL1 on summary + w_dc·(1−cos) per dense location.
+    # The student's dense map is bilinearly resized to the teacher's (h,w) when the grids differ (AC3.4).
+```
+Total loss = Σ task.weight · task.loss["loss"]. Learned uncertainty weighting is available with `loss_weighting: uncertainty`.
+
+**Teachers** (`omni_vision.teachers`). These are frozen: `requires_grad_(False)`, `.eval()` is enforced on every `train()` call, they run under `torch.no_grad()`, and they are **not** part of `OmniModel`.
+```python
+class Teacher(nn.Module):                   # registry "teacher"
+    name: str; embed_dim: int; patch_size: int
+    def forward(self, image01: Tensor) -> TeacherOutput
+class TeacherProvider:                      # mode: online | offline
+    def __call__(self, batch: Batch) -> dict[str, TeacherOutput]
+```
+- `dinov3`: HF `facebook/dinov3-vitb16-pretrain-lvd1689m`, normalized with ImageNet statistics. Its `last_hidden_state` is `[CLS, 4×register, patches]`, so summary = CLS and dense = the patches reshaped to `[B,768,16,28]`.
+- `siglip2`: HF `google/siglip2-base-patch16-256`, normalized with mean/std 0.5, run with `interpolate_pos_encoding=True`. Summary = the pooled (MAP-head) embedding `[B,768]`; dense = the vision `last_hidden_state` reshaped to `[B,768,16,28]`. It also provides `encode_text(prompts) -> [P,768]` for zero-shot (AC2.4, AC7.2).
+- Tests register tiny random teachers (`tiny_vit`) with the same interface, so they need no network.
+
+**LightningModule**
+```python
+class OmniLightningModule(L.LightningModule):
+    def __init__(self, cfg: dict) -> None    # builds the model, tasks and TeacherProvider from cfg; save_hyperparameters(cfg) as a plain dict
+```
+- `training_step` and `validation_step` log `train/loss`, `train/<task>/<component>`, `lr`, `throughput_img_s` and `mem_gb`.
+- The optimizer is AdamW (lr 1e-3 for heads, 2e-4 for the backbone), with cosine decay after warmup.
+
+**CLIs** (Hydra apps, `python -m omni_vision.cli.<x>`). Each also has a `make` target.
+- `train`: `experiment=…` with overrides. It writes the resolved config to `outputs/<date>/<time>/.hydra` and to the tracker.
+- `eval ckpt=… [eval.prompts=configs/eval/prompts_driving.yaml]` writes `eval.json` and `pca/*.png`.
+- `export ckpt=… format=onnx|coreml` writes `export/<name>.{onnx,mlpackage}` and runs a parity check. Its input is `image [1,3,256,448]` in [0,1]; its outputs are `<task>.summary` and `<task>.dense`.
+- `cache_teachers data=… out=…` writes the teacher cache.
+
+## Config tree
+```
+configs/config.yaml           defaults: model=omni_convnext_tiny, teachers=[dinov3_vitb16,siglip2_base],
+                              tasks=[distill_dinov3,distill_siglip2], data=nuscenes_mini, trainer=auto,
+                              logger=mlflow, optim=adamw_cosine, seed=42
+configs/{model,teachers,tasks,data,trainer,logger,optim,eval,experiment}/*.yaml
+```
+- Tasks are composed as `tasks@tasks.<name>` and teachers as `teachers@teachers.<name>`, so removing one is `~tasks.distill_siglip2` (AC1.4).
+- `experiment/poc_distill.yaml` sets 448×256, `batch_size` (16 on MPS, 64 on CUDA, chosen through `trainer`-specific defaults), 20 epochs and EMA.
+
+## Data model
+- **nuScenes reader**: loads `scene.json`, `sample.json`, `sample_data.json` and `calibrated_sensor.json`/`sensor.json` from `<root>/<version>/`. It keeps the `sample_data` rows where `is_key_frame` is true and the channel is in `cameras`. The val split holds the last `val_scenes` scenes, in sorted order (2 by default for mini), so no scene is in both splits (AC5.1).
+- **Transforms**: train uses a random resized crop to 448×256 (scale 0.6–1, ratio about 1.75) plus horizontal flip; val uses resize and center crop. Teachers and student see the **same** augmented tensor.
+- **Teacher cache**: shards `cache/<run>/<teacher>/shard-XXXXX.safetensors` hold fp16 `summary` and `dense` keyed by `sample_token:camera`. A `manifest.json` records `{teachers:{name:hf_id+revision}, resolution, transform_hash, dataset, version}`. It is append-only, and rollback means deleting the folder.
+- **Checkpoints** are Lightning `.ckpt` files whose hparams are plain containers, so eval and export load them with `torch.load(weights_only=True)`.
+
+## Error handling and edge cases
+| Case | Behaviour |
+|---|---|
+| Unknown registry name | `UnknownComponentError` names the group, the name and the sorted list of available names (AC1.2) |
+| Modality a task requires is missing | `MissingModalityError(task, modality)` (AC2.2) |
+| H/W not divisible by 32 | `ValueError("input H,W must be divisible by 32 …")` (AC2.5) |
+| Requested accelerator unavailable | `AcceleratorUnavailableError` with a hint (for example `trainer=cpu`), raised before any model is built (AC4.2) |
+| Gated HF model / no token | Catch `GatedRepoError`/401 and re-raise `TeacherAccessError` with the licence URL and `export HF_TOKEN=…` (AC10.3) |
+| Dataset root missing or wrong | `DatasetNotFoundError` showing the expected tree and `scripts/download_nuscenes_mini.sh` (AC5.3) |
+| Empty image folder | `ValueError` (AC5.4) |
+| Waymo | `NotImplementedError` that points to `omni_vision.data.datasets.base.DatasetAdapter` (AC5.5) |
+| Cache mismatch or augmentation with offline mode | `TeacherCacheMismatchError` listing the differing manifest keys (AC9.3) |
+| CoreML on non-macOS | `RuntimeError` saying CoreML export needs macOS (AC8.2) |
+| W&B without key | `WANDB_MODE=offline` is forced and a warning is logged (AC6.2) |
+
+## Security
+- **Secrets**: `HF_TOKEN` and `WANDB_API_KEY` come from the environment only. They are never logged; the config snapshot strips any key matching `*token*`/`*key*`. gitleaks runs in pre-commit and CI.
+- **Code-execution surfaces**: no `_target_` in configs (registry only). Checkpoints load with `weights_only=True`. HF loads use `trust_remote_code=False`, and teacher revisions are pinned in config.
+- **Supply chain**: deps are pinned through `uv.lock`, with Dependabot, pip-audit, dependency-review and an SBOM.
+- **Data licensing**: nuScenes, Waymo and DINOv3 are non-commercial or gated, as documented in the README. Datasets and weights are never committed (gitignored; 500 KB large-file hook).
+- **STRIDE**: the inputs are local files and config. Tampering with a checkpoint is mitigated by `weights_only`. There is no network service, so spoofing, repudiation and denial of service do not apply.
+
+## Observability
+- Every `log_every_n_steps` (default 20): losses per task and component, lr, img/s, and `torch.cuda.max_memory_allocated` or `torch.mps.current_allocated_memory`.
+- Every validation epoch: per-teacher agreement metrics and a PCA image grid (4 samples).
+- At run start: device, precision, git SHA, resolved config, package versions.
+
+## Test approach
+| Acceptance criteria | Level | Notes |
+|---|---|---|
+| AC1.1–AC1.4 | unit / integration | Hydra `compose` API on the repo configs; registry errors; override snapshot via `fast_dev_run` |
+| AC2.1–AC2.3, AC2.5 | unit | Shape contracts with `pretrained=False` and tiny teachers; `dummy_lidar` encoder |
+| AC2.4, AC7.1–AC7.3 | integration | Eval CLI on a synthetic checkpoint with a tiny SigLIP-like teacher that has a text tower |
+| AC3.1–AC3.5 | unit + integration | Gradient and frozen-teacher assertions; 50-step CPU loss decrease |
+| AC4.1–AC4.3 | unit | Device availability mocked through `torch.cuda.is_available` / `torch.backends.mps.is_available` |
+| AC4.4 | manual / e2e | Real PoC run on the M6, with evidence in `status.md` |
+| AC5.1–AC5.6 | integration | Fake nuScenes tree fixture (3 scenes, tiny JPEGs); script tested with `bash` in a subprocess |
+| AC6.1–AC6.4 | integration | Local MLflow file store in `tmp_path`; resume from `last.ckpt` |
+| AC8.1–AC8.3 | integration | ONNX plus onnxruntime parity; CoreML test `skipif not darwin` (runs locally, skipped in Linux CI) |
+| AC9.1–AC9.3 | integration | Cache on the synthetic set, then compare offline and online loss |
+| AC10.1–AC10.3 | CI + unit | `network` marker deselected by default; mocked `GatedRepoError` |
+
+## Rollout and rollback
+- This is a new package, so there is no migration. Each sub-issue ships as one squash-merged PR and can be reverted with `git revert` of that PR.
+- Optional heavy deps go in extras (`export`, `wandb`), so the core install stays small.
+- Model and data formats are versioned: the checkpoint hparams carry `omni_vision.__version__`, and the cache manifest carries `version`.
+
+## Risks and open questions
+- **MPS op coverage or fp16 numerics** (for example interpolate antialias or some norms). Mitigation: `PYTORCH_ENABLE_MPS_FALLBACK=1`, a `precision=32` override, and an MPS smoke test (marked `mps`, run locally).
+- **The SigLIP2 fixed-resolution model at 448×256** relies on position-embedding interpolation, which may degrade the teacher's quality. Mitigation: a config switch to the NaFlex variant (`google/siglip2-base-patch16-naflex`) or to 256×256 for SigLIP only, with the student's dense map resized (AC3.4).
+- **HF API drift** for the DINOv3 and SigLIP2 classes. Mitigation: pin the minimum `transformers` version and pin model revisions in config.
+- **CUDA not verified on real hardware** until the cloud-GPU follow-up.
