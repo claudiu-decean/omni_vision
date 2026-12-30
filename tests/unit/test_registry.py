@@ -33,8 +33,8 @@ def test_build_unknown_name_lists_available(registry: Registry) -> None:
 
 
 def test_build_unknown_group_raises(registry: Registry) -> None:
-    with pytest.raises(UnknownComponentError, match="group 'nope'"):
-        registry.build("nope", {"name": "linear"})
+    with pytest.raises(UnknownComponentError, match=r"^unknown component group 'nope'"):
+        registry.build("nope", {"name": "linear"}, path="x")
 
 
 def test_register_duplicate_name_raises(registry: Registry) -> None:

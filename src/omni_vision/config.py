@@ -54,7 +54,7 @@ def validate(cfg: DictConfig) -> None:
                     f"from the {group} group, use `{group}@{group}.{key}={node}`."
                 )
     teachers = sorted(cfg.get("teachers", {}))
-    for key, task in cfg.tasks.items():
+    for key, task in cfg.get("tasks", {}).items():
         if "teacher" in task and task.teacher not in teachers:
             raise ConfigError(
                 f"tasks.{key}.teacher refers to '{task.teacher}', which is not configured. "

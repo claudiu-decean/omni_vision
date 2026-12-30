@@ -33,7 +33,7 @@ class UnknownComponentError(ConfigError, KeyError):
             msg = f"unknown {group} component '{name}'. Available: {alts}"
         else:
             msg = f"unknown component group '{group}'. Known groups: {', '.join(self.available)}"
-        if path:
+        if path and group_known:
             msg = f"{path}.name: {msg}"
         super().__init__(msg)
 

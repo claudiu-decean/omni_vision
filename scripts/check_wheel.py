@@ -10,7 +10,7 @@ REQUIRED = ("omni_vision/configs/config.yaml", "omni_vision/configs/experiment/p
 
 
 def main(dist: str) -> int:
-    wheels = sorted(Path(dist).glob("omni_vision-*.whl"))
+    wheels = sorted(Path(dist).glob("omni_vision-*.whl"), key=lambda w: w.stat().st_mtime)
     if not wheels:
         print(f"no omni_vision wheel in {dist}")
         return 1

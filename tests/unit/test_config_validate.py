@@ -33,6 +33,10 @@ def test_validate_rejects_non_mapping_group_entry() -> None:
         validate(cfg)
 
 
+def test_validate_accepts_config_without_tasks() -> None:
+    validate(OmegaConf.create({"teachers": {}}))
+
+
 def test_find_config_dir_missing_raises(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="config tree not found"):
         find_config_dir([tmp_path / "a", tmp_path / "b"])

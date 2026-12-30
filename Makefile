@@ -28,6 +28,7 @@ test: ## Run tests with coverage (asserts the selected torch build first)
 	$(RUN) pytest
 
 build: ## Build sdist + wheel, and check the wheel ships the config tree
+	rm -rf dist
 	uv build
 	$(RUN) python scripts/check_wheel.py dist
 
