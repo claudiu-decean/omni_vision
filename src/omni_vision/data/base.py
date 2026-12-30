@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,24 +22,21 @@ class ImageRecord:
     meta: dict[str, str]  # at least `sample_token` and `camera`, unique together
 
 
-class DatasetAdapter(Dataset[dict[str, Any]], ABC):
-    """Lists image records for a split; this base loads and transforms them.
+class DatasetAdapter(Dataset[dict[str, Any]]):
+    """Loads and transforms the image records that a subclass lists for a split.
 
-    To add a dataset, implement :meth:`load_records`, decorate the class with
-    ``@register("dataset", "<name>")`` and add it to ``omni_vision.components.BUILTINS``.
-    A subclass sets its own attributes before calling ``super().__init__``.
+    To add a dataset, list its records and pass them to ``super().__init__``. Decorate
+    the class with ``@register("dataset", "<name>")`` and add it to
+    ``omni_vision.components.BUILTINS``.
     """
 
-    def __init__(self, split: str, image_size: Sequence[int], augment: bool) -> None:
+    def __init__(
+        self, records: list[ImageRecord], split: str, image_size: Sequence[int], augment: bool
+    ) -> None:
         if split not in SPLITS:
             raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
-        self.split = split
+        self.split, self.records = split, records
         self.transform = build_transform(image_size, augment=augment and split == "train")
-        self.records = self.load_records()
-
-    @abstractmethod
-    def load_records(self) -> list[ImageRecord]:
-        """Records of ``self.split``, in a stable order."""
 
     def __len__(self) -> int:
         return len(self.records)

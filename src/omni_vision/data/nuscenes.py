@@ -45,7 +45,7 @@ class NuScenesDataset(DatasetAdapter):
             )
         self.root, self.version = Path(root), version
         self.cameras, self.val_scenes = set(cameras), val_scenes
-        super().__init__(split, image_size, augment)
+        super().__init__(self._list_records(split), split, image_size, augment)
 
     def _not_found(self, missing: Path) -> DatasetNotFoundError:
         return DatasetNotFoundError(
@@ -63,7 +63,7 @@ class NuScenesDataset(DatasetAdapter):
         rows: list[dict[str, Any]] = json.loads(path.read_text())
         return rows
 
-    def _split_scenes(self) -> dict[str, dict[str, Any]]:
+    def _split_scenes(self, split: str) -> dict[str, dict[str, Any]]:
         scenes = sorted(self._table("scene"), key=lambda s: str(s["name"]))
         if not 0 < self.val_scenes < len(scenes):
             raise ConfigError(
@@ -71,11 +71,11 @@ class NuScenesDataset(DatasetAdapter):
                 f"({self.version} has {len(scenes)} scenes), got {self.val_scenes}"
             )
         cut = len(scenes) - self.val_scenes
-        chosen = scenes[:cut] if self.split == "train" else scenes[cut:]
+        chosen = scenes[:cut] if split == "train" else scenes[cut:]
         return {s["token"]: s for s in chosen}
 
-    def load_records(self) -> list[ImageRecord]:
-        scenes = self._split_scenes()
+    def _list_records(self, split: str) -> list[ImageRecord]:
+        scenes = self._split_scenes(split)
         samples = {s["token"]: s for s in self._table("sample") if s["scene_token"] in scenes}
         channel = {s["token"]: s["channel"] for s in self._table("sensor")}
         camera = {c["token"]: channel[c["sensor_token"]] for c in self._table("calibrated_sensor")}
