@@ -58,7 +58,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC50 | AC9.2 | integration | test_offline_mode_loads_no_teacher_and_matches_online | tests/integration/test_teacher_cache.py | green |
 | TC51 | AC9.3 | integration | test_cache_manifest_mismatch_or_aug_raises | tests/integration/test_teacher_cache.py | green |
 | TC52 | AC10.1 | CI | `make lint typecheck test build` green on ubuntu-latest, network deselected | .github/workflows/ci.yml | green (ci run 52759505370 on main) |
-| TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | partial: Semgrep is not a required check |
+| TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | green |
 | TC54 | AC10.3 | unit | test_gated_repo_without_token_raises_actionable_error | tests/unit/test_teachers_hf.py | green |
 | TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | SigLIP2 green locally; DINOv3 waits for HF access |
 | TC56 | NFR-security | unit | test_config_snapshot_redacts_token_and_key_fields | tests/unit/test_loggers.py | green |
