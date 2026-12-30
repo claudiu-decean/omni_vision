@@ -14,7 +14,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC6 | AC1.3 | integration | test_cli_override_applied_and_snapshotted | tests/integration/test_train_cli.py | planned |
 | TC7 | AC1.4 | integration | test_removing_task_drops_head_and_loss_and_trains | tests/integration/test_train_cli.py | planned |
 | TC8 | AC2.1 | unit | test_omni_model_returns_output_per_task_with_shapes | tests/unit/test_omni_model.py | planned |
-| TC9 | AC2.1 | unit | test_neck_dense_stride16_and_summary_dim | tests/unit/test_neck.py | planned |
+| TC9 | AC2.1 | unit | test_neck_dense_stride16_and_summary_dim | tests/unit/test_neck.py | green |
 | TC10 | AC2.2 | unit | test_missing_modality_error_names_task_and_modality | tests/unit/test_omni_model.py | planned |
 | TC11 | AC2.3 | unit | test_dummy_lidar_encoder_fused_forward_succeeds | tests/unit/test_omni_model.py | planned |
 | TC12 | AC2.4 | integration | test_zero_shot_returns_label_and_score_per_image | tests/integration/test_eval_cli.py | planned |
@@ -22,11 +22,11 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC14 | AC3.1 | unit | test_teachers_frozen_no_grad_unchanged_after_step | tests/unit/test_lightning_module.py | planned |
 | TC15 | AC3.1 | unit | test_teacher_stays_eval_after_module_train | tests/unit/test_teachers.py | planned |
 | TC16 | AC3.2 | unit | test_total_loss_is_weighted_sum_and_components_logged | tests/unit/test_lightning_module.py | planned |
-| TC17 | AC3.2 | unit | test_cosine_and_smooth_l1_losses_known_values | tests/unit/test_losses.py | planned |
-| TC18 | AC3.2 | unit | test_uncertainty_weighting_learnable_and_positive | tests/unit/test_losses.py | planned |
+| TC17 | AC3.2 | unit | test_cosine_and_smooth_l1_losses_known_values | tests/unit/test_losses.py | green |
+| TC18 | AC3.2 | unit | test_uncertainty_weighting_learnable_and_positive | tests/unit/test_losses.py | green |
 | TC19 | AC3.3 | integration | test_50_steps_cpu_synthetic_loss_decreases | tests/integration/test_training_converges.py | planned |
-| TC20 | AC3.4 | unit | test_dense_loss_resizes_student_to_teacher_grid | tests/unit/test_distill_task.py | planned |
-| TC21 | AC3.5 | unit | test_pretrained_false_does_not_download | tests/unit/test_backbone.py | planned |
+| TC20 | AC3.4 | unit | test_dense_loss_resizes_student_to_teacher_grid | tests/unit/test_distill_task.py | green |
+| TC21 | AC3.5 | unit | test_pretrained_false_does_not_download | tests/unit/test_backbone.py | green |
 | TC22 | AC4.1 | unit | test_trainer_cfg_maps_accelerator_and_precision | tests/unit/test_device.py | planned |
 | TC23 | AC4.1 | unit | test_mps_trainer_sets_mps_fallback_env | tests/unit/test_device.py | planned |
 | TC24 | AC4.2 | unit | test_unavailable_accelerator_fails_fast | tests/unit/test_device.py | planned |
