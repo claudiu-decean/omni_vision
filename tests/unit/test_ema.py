@@ -25,7 +25,8 @@ def test_ema_tracks_student_only_and_round_trips_through_checkpoint(  # TC63
         def on_validation_start(self, trainer, pl_module) -> None:  # type: ignore[no-untyped-def]
             seen["validated"] = pl_module.model.state_dict()[layer].clone()
 
-        def on_save_checkpoint(self, *_) -> None: ...  # type: ignore[no-untyped-def]
+        def on_save_checkpoint(self, *_) -> None:  # type: ignore[no-untyped-def]
+            """Leave the checkpoint to the real EMA callback."""
 
     module, trainer = train(compose(overrides), tmp_path / "a", callbacks=[Spy()])
     ema = next(c for c in trainer.callbacks if type(c) is StudentEMA)  # type: ignore[attr-defined]
