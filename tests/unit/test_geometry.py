@@ -38,6 +38,14 @@ def test_quaternion_is_scalar_first_and_normalized() -> None:
     torch.testing.assert_close(quaternion_matrix([2.0, 0.0, 0.0, 2.0]), expected)
 
 
+def test_poses_keep_float64_precision() -> None:
+    pose = rigid_transform([0.9, 0.1, -0.3, 0.2], [600.1, 1600.7, 1.3])
+    assert pose[:3, 3].tolist() == [600.1, 1600.7, 1.3]
+    # 1 - 2 (y^2 + z^2) and 2 (xy - wz) over the squared norm, 0.95
+    expected = torch.tensor([1 - 0.26 / 0.95, 2 * (-0.03 - 0.18) / 0.95], dtype=torch.float64)
+    torch.testing.assert_close(pose[0, :2], expected, atol=1e-12, rtol=0)
+
+
 def test_invert_rigid_is_the_inverse() -> None:
     pose = rigid_transform([0.9, 0.1, -0.3, 0.2], [600.0, 1600.0, 1.0])
     identity = torch.eye(4, dtype=torch.float64)

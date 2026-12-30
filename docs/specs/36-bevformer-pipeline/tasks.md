@@ -27,10 +27,13 @@ Quaternions, rigid transforms, projection, and the image resize/crop matrix. Tes
 ### T2.3 Official split
 `val_split: official | last` for both nuScenes datasets. Tests: TC22. Files: `data/nuscenes.py`, `data/nuscenes_splits.json`, `configs/data/*.yaml`.
 ### T2.4 `nuscenes_multiview`
+Before the first full nuScenes run: store the poses and boxes of a split in a few stacked tensors. With tables of trainval size, start-up takes 30 s and peaks at 8 GB per process (review of #53).
+Take the yaw from the rotated heading vector, not from a yaw-pitch-roll split (review of #52).
 Reuses the table reader. Tests: TC19, TC23, TC24, TC25. Files: `data/nuscenes_multiview.py`, `tests/conftest.py`.
 ### T2.5 `synthetic_multiview`
 Files: `data/synthetic_multiview.py`.
 ### T2.6 Look at real data
+Boxes keep only the yaw, so on slopes a corner can be up to 0.32 m off. That is not a bug (review of #52).
 `scripts/draw_boxes.py` overlays boxes on images. Inspect 5 samples and record the result in `status.md`. **Do not start T5 until the overlays are right.**
 
 ## T3 [P]: `init` and `freeze` in training (covers AC1.2, AC1.3)
@@ -69,6 +72,7 @@ Depends on T5. Adds `scipy` as a direct dependency. Two PRs: T6.1–T6.2, then T
 ### T6.1 Matcher
 Tests: TC31. Files: `models/detection/matcher.py`, `pyproject.toml`.
 ### T6.2 `deformable_detr_3d` head
+Cast to float32 before `decode_boxes` and `box_corners`: float16 steps are 3 cm at 50 m (review of #52).
 Tests: TC27. Files: `models/detection/detr_head.py`.
 ### T6.3 `detect_3d` task and losses
 Tests: TC34. Files: `tasks/detect_3d.py`, `losses/`.

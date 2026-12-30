@@ -20,6 +20,10 @@ IMAGE = "image"
 META = "meta"
 BOXES_3D = "boxes_3d"
 LABELS_3D = "labels_3d"
+# Camera images come as [T,N,3,H,W], the current frame last, with these keys (design.md, D2):
+EGO2IMG = "ego2img"  # [T,N,4,4]: each frame's own ego frame at its lidar time -> pixels
+EGO_MOTION = "ego_motion"  # [T-1,4,4]: current ego frame -> each history ego frame
+HISTORY_VALID = "history_valid"  # bool [T-1]: false where the scene has no such frame
 # Kept as one entry per sample, because their lengths differ or they are not tensors.
 LIST_KEYS = frozenset({META, BOXES_3D, LABELS_3D})
 

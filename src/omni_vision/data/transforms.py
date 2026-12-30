@@ -71,3 +71,19 @@ def build_transform(image_size: Sequence[int], *, augment: bool) -> Callable[[Im
         [*spatial, v2.ToImage(), v2.ToDtype(torch.float32, scale=True)]
     )
     return transform
+
+
+def build_multiview_transform(
+    image_size: tuple[int, int], *, augment: bool
+) -> Callable[[Image.Image], Tensor]:
+    """Like :func:`build_transform`, but ``augment`` changes only colors.
+
+    Pixels therefore stay where :func:`eval_image_matrix` says.
+    """
+    resize = build_transform(image_size, augment=False)
+    if not augment:
+        return resize
+    transform: Callable[[Image.Image], Tensor] = v2.Compose(
+        [v2.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.2), resize]
+    )
+    return transform

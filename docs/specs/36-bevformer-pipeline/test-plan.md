@@ -24,13 +24,13 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC16 | AC2.3 | unit | test_contract_violation_names_config_path_and_attribute, test_neck_contract_violation_names_config_path, test_task_contract_violation_names_config_path | tests/unit/test_omni_model.py | green |
 | TC17 | AC2.4 | unit | test_non_timm_encoder_builds_and_runs, test_resnet18_backbone_builds_and_runs, test_reported_channels_and_strides_match_the_maps | tests/unit/test_omni_model.py, tests/unit/test_backbone.py | green |
 | TC18 | AC2.5 | integration | test_removing_perspective_task_drops_head_and_loss | tests/integration/test_detector_train.py | planned |
-| TC19 | AC3.1 | integration | test_multiview_sample_keys_and_shapes | tests/integration/test_nuscenes_multiview.py | planned |
+| TC19 | AC3.1 | integration | test_multiview_sample_keys_and_shapes | tests/integration/test_nuscenes_multiview.py | green |
 | TC20 | AC3.2 | unit | test_projection_known_answer_after_resize_and_crop | tests/unit/test_geometry.py | green |
 | TC21 | AC3.2 | unit | test_projection_uses_camera_time_ego_pose | tests/unit/test_geometry.py | green |
 | TC22 | AC3.3 | integration | test_official_split_mini_and_trainval_counts | tests/integration/test_nuscenes.py | green |
-| TC23 | AC3.4 | integration | test_boxes_ten_classes_ego_frame_and_velocity | tests/integration/test_nuscenes_multiview.py | planned |
-| TC24 | AC3.5 | integration | test_scene_start_history_is_invalid_not_other_scene | tests/integration/test_nuscenes_multiview.py | planned |
-| TC25 | AC3.6 | integration | test_missing_annotation_table_shows_layout | tests/integration/test_nuscenes_multiview.py | planned |
+| TC23 | AC3.4 | integration | test_boxes_ten_classes_ego_frame_and_velocity | tests/integration/test_nuscenes_multiview.py | green |
+| TC24 | AC3.5 | integration | test_scene_start_history_is_invalid_not_other_scene | tests/integration/test_nuscenes_multiview.py | green |
+| TC25 | AC3.6 | integration | test_missing_annotation_table_shows_layout | tests/integration/test_nuscenes_multiview.py | green |
 | TC26 | AC3.7 | unit + integration | existing PoC suite, plus test_poc_first_step_loss_unchanged | tests/unit/test_lightning_module.py | green |
 | TC27 | AC4.1 | unit | test_detector_output_shapes_per_layer | tests/unit/test_detect_3d.py | planned |
 | TC28 | AC4.1 | unit | test_box_encode_decode_round_trip | tests/unit/test_boxes.py | green |
