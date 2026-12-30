@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 import torch
 from torch import Tensor, nn
@@ -35,11 +35,12 @@ class Teacher(nn.Module):
 
 class TeacherProvider:
     """``online``: run the frozen teachers on the batch image. ``offline``: read the
-    precomputed ``teacher/<name>/{summary,dense}`` entries from the batch (see T9)."""
+    precomputed ``teacher/<name>/{summary,dense}`` entries from the batch; only the names in
+    ``teachers`` are used."""
 
     def __init__(
         self,
-        teachers: Mapping[str, nn.Module] | nn.ModuleDict,
+        teachers: Mapping[str, Any] | nn.ModuleDict,
         mode: Literal["online", "offline"] = "online",
     ) -> None:
         if mode not in ("online", "offline"):

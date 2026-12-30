@@ -10,6 +10,9 @@ from PIL import Image
 from torch import Tensor
 from torchvision.transforms import v2
 
+# Names the un-augmented transform in teacher-cache manifests. Change it when its pixels change.
+EVAL_TRANSFORM = "resize-cover-center-crop-v1"
+
 
 class ResizeCover(torch.nn.Module):
     """Resize so the image covers ``(h, w)``, keeping its aspect ratio."""

@@ -17,6 +17,7 @@ import lightning as pl
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig, OmegaConf, open_dict
 
+from omni_vision.cache.reader import open_cache
 from omni_vision.config import CONFIG_DIR, validate
 from omni_vision.data.datamodule import OmniDataModule
 from omni_vision.training.callbacks import build_callbacks
@@ -49,16 +50,18 @@ def train(
 ) -> tuple[OmniLightningModule, pl.Trainer]:
     plain, device = resolve_run_config(cfg)  # fails fast, before any model is built (AC4.2)
     apply_env(device.env)
+    offline = plain["teacher_provider"]["mode"] == "offline"
+    cache = open_cache(plain) if offline else None  # a stale cache fails here, before any work
     logger = build_logger(plain["logger"], out_dir, run_name=str(plain["run_name"]))
     all_callbacks = [*build_callbacks(plain, out_dir), *callbacks]
     trainer = build_trainer(plain["trainer"], logger, out_dir, device, all_callbacks)
     pl.seed_everything(int(plain["seed"]), workers=True, verbose=False)
-    module = OmniLightningModule(plain)
+    module = OmniLightningModule(plain, teacher_dims=cache.dims if cache else None)
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)
     trainer.fit(
         module,
-        datamodule=OmniDataModule(plain["data"], seed=int(plain["seed"])),
+        datamodule=OmniDataModule(plain["data"], seed=int(plain["seed"]), cache=cache),
         ckpt_path=plain["ckpt_path"],
         weights_only=True,
     )

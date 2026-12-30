@@ -8,8 +8,7 @@ from typing import Any, cast
 
 import lightning as pl
 import torch
-from omegaconf import OmegaConf
-from torch import Tensor
+from torch import Tensor, nn
 from torch.optim.lr_scheduler import LambdaLR
 
 from omni_vision.components import build, build_teachers
@@ -38,17 +37,27 @@ def mem_gb(device: torch.device) -> float | None:
 class OmniLightningModule(pl.LightningModule):
     """Built from the resolved config as a plain dict, which is also saved as hparams."""
 
-    def __init__(self, cfg: dict[str, Any]) -> None:
+    def __init__(self, cfg: dict[str, Any], teacher_dims: dict[str, int] | None = None) -> None:
+        """``teacher_dims`` comes from the teacher cache and is required in offline mode."""
         super().__init__()
         # logger=False: Lightning would send the config to the tracker by itself; cli.train logs a
         # redacted copy instead (design D13).
         self.save_hyperparameters(redact(cfg), logger=False)
         self.cfg = cfg
-        self.teachers = build_teachers(cfg["teachers"], only=active_teachers(OmegaConf.create(cfg)))
-        self.teacher_dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
-        self.model = build_model(cfg["model"], cfg["tasks"], self.teacher_dims)
         provider_cfg = cfg.get("teacher_provider") or {}
-        self.provider = TeacherProvider(self.teachers, mode=provider_cfg.get("mode", "online"))
+        mode = provider_cfg.get("mode", "online")
+        if mode == "offline":
+            if teacher_dims is None:
+                raise ConfigError("offline mode needs the teacher dimensions from the cache")
+            self.teachers, self.teacher_dims = nn.ModuleDict(), teacher_dims
+        else:
+            names = active_teachers(cfg)
+            self.teachers = build_teachers(cfg["teachers"], only=names)
+            self.teacher_dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
+        self.model = build_model(cfg["model"], cfg["tasks"], self.teacher_dims)
+        self.provider = TeacherProvider(
+            self.teacher_dims if mode == "offline" else self.teachers, mode=mode
+        )
         self.weighting = build(
             "loss",
             {"name": cfg["model"].get("loss_weighting", "fixed")},

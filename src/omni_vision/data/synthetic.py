@@ -35,11 +35,14 @@ class SyntheticDataset(Dataset[dict[str, Any]]):
     def __len__(self) -> int:
         return self.n
 
+    def meta(self, i: int) -> dict[str, str]:
+        return {"sample_token": f"synthetic-{self.split}-{i}", "camera": "CAM_SYNTHETIC"}
+
     def __getitem__(self, i: int) -> dict[str, Any]:
         g = torch.Generator().manual_seed(self.seed * 1_000_003 + (self.split == "val") * 7919 + i)
         sample: dict[str, Any] = {
             IMAGE: torch.rand(3, self.h, self.w, generator=g),
-            META: {"sample_token": f"synthetic-{self.split}-{i}", "camera": "CAM_SYNTHETIC"},
+            META: self.meta(i),
         }
         if self.lidar_channels:
             sample["lidar"] = torch.rand(

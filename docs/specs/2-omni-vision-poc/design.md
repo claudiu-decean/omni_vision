@@ -327,6 +327,9 @@ With torch 2.16.0 on macOS 27.2.1 (M6), training under autocast on MPS randomly 
 
 Updating one tensor at a time (`foreach=False`) did not help either: 12 of 25 runs failed. On the real student with SigLIP2 at batch 16, `32-true` ran at 12.1 img/s with 6.4 GB, and `16-mixed` at 8.3 img/s with 5.1 GB. So `32-true` is the default, and choosing mixed precision on MPS logs a warning. Re-test after a torch upgrade.
 
+**D18. Cache command as built.**
+`cache_teachers` takes the training config and writes to `teacher_provider.cache_dir`, not to a separate `out=`. The same overrides then work for both commands. The manifest also stores `embed_dims` and an index of sample ids, and is written last, so an interrupted cache is never used. Train with `teacher_provider.mode=offline data.augment=false`.
+
 **D16. Dependency details (replaces the Revision 2 pins).**
 - `transformers>=5,<6`: the spike ran on 5.27, and its text API differs from 4.x.
 - `coremltools` gets the marker `sys_platform == 'darwin'`, so Linux CI does not install it.

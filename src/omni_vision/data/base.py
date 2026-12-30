@@ -41,8 +41,12 @@ class DatasetAdapter(Dataset[dict[str, Any]]):
     def __len__(self) -> int:
         return len(self.records)
 
+    def meta(self, i: int) -> dict[str, str]:
+        """A sample's metadata, without reading its image."""
+        return dict(self.records[i].meta)
+
     def __getitem__(self, i: int) -> dict[str, Any]:
         record = self.records[i]
         with Image.open(record.path) as img:
             image = self.transform(img.convert("RGB"))
-        return {IMAGE: image, META: dict(record.meta)}
+        return {IMAGE: image, META: self.meta(i)}

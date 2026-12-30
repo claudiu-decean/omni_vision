@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from hydra import compose as _hydra_compose
 from hydra import initialize_config_dir
@@ -39,9 +40,9 @@ def compose(overrides: Sequence[str] = (), config_name: str = "config") -> DictC
         return _hydra_compose(config_name=config_name, overrides=list(overrides))
 
 
-def active_teachers(cfg: DictConfig) -> list[str]:
+def active_teachers(cfg: Mapping[str, Any] | DictConfig) -> list[str]:
     """Teachers some task actually uses; only these get loaded."""
-    return sorted({str(t.teacher) for t in cfg.tasks.values() if "teacher" in t})
+    return sorted({str(t["teacher"]) for t in cfg["tasks"].values() if "teacher" in t})
 
 
 def validate(cfg: DictConfig) -> None:
