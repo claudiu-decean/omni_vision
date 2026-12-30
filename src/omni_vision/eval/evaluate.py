@@ -11,8 +11,10 @@ from typing import Any, cast
 import torch
 from torch import nn
 
+from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import IMAGE, META, Batch
 from omni_vision.eval.zero_shot import Prediction, ZeroShot, summarize
+from omni_vision.models.omni import OmniModel
 from omni_vision.tasks.base import Task
 from omni_vision.teachers.base import TeacherProvider
 from omni_vision.utils.pca import pca_panel
@@ -22,7 +24,7 @@ Pairs = dict[str, tuple[list[Prediction], list[Prediction]]]  # set -> (student,
 
 @torch.no_grad()
 def evaluate(
-    model: nn.Module,
+    model: OmniModel,
     teachers: nn.ModuleDict,
     batches: Iterable[Batch],
     device: torch.device,
@@ -35,15 +37,20 @@ def evaluate(
     """Metrics averaged over images. PCA images go to ``out_dir/pca``."""
     model = model.to(device).eval()
     provider = TeacherProvider(teachers.to(device))
-    tasks = {n: cast(Task, t) for n, t in cast(nn.ModuleDict, model.tasks).items()}
-    tasks = {n: t for n, t in tasks.items() if t.teacher is not None}  # agreement needs one
+    tasks = {n: cast(Task, t) for n, t in model.tasks.items()}
+    tasks = {n: t for n, t in tasks.items() if t.teacher is not None}
+    if not tasks:
+        raise ConfigError(
+            "cli.eval compares a model with its teachers, but no task with a teacher exists"
+        )
     sums: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     pairs: Pairs = {name: ([], []) for name in zero_shot or {}}
     metas: list[dict[str, str]] = []
     for batch in batches:
         image = batch[IMAGE].to(device)
         inputs = {IMAGE: image}
-        targets, outputs = provider(inputs), model(inputs)
+        # Other tasks may need inputs that are not prepared here, so only these heads run.
+        targets, outputs = provider(inputs), model(inputs, tasks=tasks)
         for name, task in tasks.items():
             teacher = str(task.teacher)
             for metric, value in task.metrics(outputs[name], targets[teacher]).items():

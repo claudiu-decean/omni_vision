@@ -9,10 +9,14 @@ from omegaconf import DictConfig
 from PIL import Image
 
 from omni_vision.cli.eval import run_eval
+from omni_vision.cli.train import train
 from omni_vision.components import build
 from omni_vision.config import compose
+from omni_vision.core.errors import ConfigError, MissingModalityError
+from omni_vision.core.registry import REGISTRY
 from omni_vision.eval.zero_shot import Prediction, ZeroShot, summarize
 from omni_vision.training.checkpoint import load_student
+from tests.doubles import MeanTask
 
 pytestmark = pytest.mark.integration
 SETS = {"time_of_day", "weather", "road"}
@@ -104,3 +108,46 @@ def test_eval_writes_n_pca_images(tiny_ckpt: Path, tmp_path: Path, n: int) -> No
     for name in names:
         with Image.open(tmp_path / "eval" / "pca" / name) as img:
             assert img.size == (3 * 128, 64)
+
+
+def _mixed_ckpt(tmp_path: Path, overrides: list[str]) -> Path:
+    cfg = compose([*overrides, "+tasks.mean.name=mean", "trainer.max_epochs=1"])
+    _, trainer = train(cfg, tmp_path / "run")
+    # The label task needs an input that eval does not provide.
+    path = tmp_path / "mixed.ckpt"
+    trainer.save_checkpoint(path)
+    ckpt = torch.load(path, weights_only=True)
+    ckpt["hyper_parameters"]["tasks"]["mean"]["requires"] = ["image", "ego2img"]
+    torch.save(ckpt, path)
+    return path
+
+
+def test_eval_runs_only_the_heads_that_have_a_teacher(
+    tiny_overrides: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "mean", MeanTask)
+    ckpt = _mixed_ckpt(tmp_path, tiny_overrides)
+    result = run_eval(_cfg(ckpt, tmp_path / "eval", "~eval@prompts"))
+    assert set(result["agreement"]) == {"dinov3", "siglip2"}
+
+
+def test_eval_without_any_teacher_is_rejected(
+    tiny_overrides: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "mean", MeanTask)
+    ckpt = _mixed_ckpt(
+        tmp_path, [*tiny_overrides, "~tasks.distill_dinov3", "~tasks.distill_siglip2"]
+    )
+    with pytest.raises(ConfigError, match="no task with a teacher"):
+        run_eval(_cfg(ckpt, tmp_path / "eval", "~eval@prompts"))
+
+
+def test_eval_rejects_a_teacher_task_whose_modality_is_missing(
+    tiny_ckpt: Path, tmp_path: Path
+) -> None:
+    ckpt = torch.load(tiny_ckpt, weights_only=True)
+    ckpt["hyper_parameters"]["tasks"]["distill_dinov3"]["requires"] = ["image", "lidar"]
+    path = tmp_path / "needs_lidar.ckpt"
+    torch.save(ckpt, path)
+    with pytest.raises(MissingModalityError, match="distill_dinov3"):
+        run_eval(_cfg(path, tmp_path / "eval"))

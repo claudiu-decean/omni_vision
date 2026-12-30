@@ -40,10 +40,9 @@ _SIZE = Attribute("a positive int", _is_size)
 
 ENCODER: Contract = {
     "modality": Attribute("the batch key it reads", lambda v: isinstance(v, str)),
-    "out_channels": _SIZE,
 }
+EXTRA_ENCODER: Contract = {"out_channels": _SIZE}  # modalities that are fused into the image map
 IMAGE_ENCODER: Contract = {
-    **ENCODER,
     "channels": Attribute("the channels of its four output maps", _is_pyramid),
     "strides": Attribute(
         f"{list(PYRAMID_STRIDES)}, the strides of its output maps",
@@ -51,6 +50,15 @@ IMAGE_ENCODER: Contract = {
     ),
 }
 NECK: Contract = {"out_channels": _SIZE, "summary_channels": _SIZE}
+_METHOD = Attribute("a method", callable)
+TASK: Contract = {
+    "requires": Attribute("the batch keys it needs", lambda v: isinstance(v, list | tuple)),
+    "weight": Attribute("a number", lambda v: isinstance(v, int | float)),
+    "teacher": Attribute("a teacher name or None", lambda v: v is None or isinstance(v, str)),
+    "targets": _METHOD,
+    "loss": _METHOD,
+    "metrics": _METHOD,
+}
 
 
 def check_contract(component: object, contract: Contract, *, path: str, name: str) -> None:

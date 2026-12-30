@@ -18,6 +18,8 @@ class Task(nn.Module):
 
     def __init__(self, task_name: str, requires: Sequence[str], weight: float = 1.0) -> None:
         super().__init__()
+        if isinstance(requires, str):  # tuple("image") would be ("i", "m", ...)
+            raise ConfigError(f"tasks.{task_name}.requires must be a list, got {requires!r}")
         self.name = task_name
         self.requires: tuple[str, ...] = tuple(requires)
         self.weight = float(weight)

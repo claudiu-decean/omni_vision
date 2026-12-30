@@ -18,3 +18,8 @@ def test_best_checkpoint_metric_is_configurable_and_not_passed_to_lightning(tmp_
     callback = checkpoint_callback(cfg, tmp_path)
     assert (callback.monitor, callback.mode) == ("val/nds", "max")
     assert not {"monitor", "monitor_mode"} & set(trainer_kwargs(cfg, resolve_device(cfg)))
+
+
+def test_monitor_null_keeps_the_latest_checkpoint(tmp_path: Path) -> None:
+    cfg = compose(["trainer=cpu", "trainer.monitor=null"]).trainer
+    assert checkpoint_callback(cfg, tmp_path).monitor is None

@@ -1,5 +1,4 @@
 import math
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -7,17 +6,16 @@ import lightning as pl
 import pytest
 import torch
 from omegaconf import OmegaConf
-from torch import Tensor, nn
 
 from omni_vision.cli.train import train
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import REGISTRY
-from omni_vision.core.types import Batch, Features, TaskOutput, TeacherOutput
 from omni_vision.data.datamodule import OmniDataModule
 from omni_vision.tasks.base import Task
 from omni_vision.training.module import OmniLightningModule, mem_gb
 from omni_vision.training.optim import warmup_cosine
+from tests.doubles import MeanTask
 
 
 def _cfg(overrides: list[str], *extra: str) -> dict[str, Any]:
@@ -177,27 +175,6 @@ def test_poc_first_step_loss_unchanged(tiny_overrides: list[str]) -> None:  # TC
     assert float(logs["train/distill_siglip2/summary_l1"]) == pytest.approx(0.386777, rel=1e-3)
 
 
-class MeanTask(Task):
-    """A task without a teacher: its target comes from the batch."""
-
-    def __init__(self, **_: Any) -> None:
-        super().__init__("mean", ("image",))
-        self.scale = nn.Parameter(torch.zeros(()))
-
-    def forward(self, f: Features) -> TaskOutput:
-        return {"mean": self.scale * f.summary.mean(dim=1)}
-
-    def targets(self, batch: Batch, teachers: Mapping[str, TeacherOutput]) -> Tensor:
-        target: Tensor = batch["image"].mean(dim=(1, 2, 3))
-        return target
-
-    def loss(self, out: TaskOutput, target: Tensor) -> dict[str, Tensor]:
-        return {"loss": (out["mean"] - target).square().mean()}
-
-    def metrics(self, out: TaskOutput, target: Tensor) -> dict[str, Tensor]:
-        return {}
-
-
 def test_task_without_teacher_trains_next_to_distillation(
     tiny_overrides: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -212,3 +189,12 @@ def test_task_without_teacher_trains_next_to_distillation(
 def test_task_without_teacher_must_define_targets() -> None:
     with pytest.raises(ConfigError, match=r"tasks\.boxes has no teacher"):
         Task("boxes", ("image",)).targets({}, {})
+
+
+def test_pca_images_do_nothing_without_a_teacher(
+    tiny_overrides: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "mean", MeanTask)
+    only = ["+tasks.mean.name=mean", "~tasks.distill_dinov3", "~tasks.distill_siglip2"]
+    train(compose([*tiny_overrides, *only, "pca_images=1", "trainer.max_epochs=1"]), tmp_path)
+    assert not (tmp_path / "pca").exists()

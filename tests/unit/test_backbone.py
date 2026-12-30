@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 import torch
+from timm.layers.drop import DropPath
 
 from omni_vision.core.registry import build
 from omni_vision.models.encoders import TimmImageEncoder
@@ -42,3 +43,39 @@ def test_image_encoder_normalizes_internally() -> None:
     x = torch.full((1, 3, 1, 1), 0.5)
     expected = (0.5 - torch.tensor([0.485, 0.456, 0.406])) / torch.tensor([0.229, 0.224, 0.225])
     torch.testing.assert_close(enc.normalize(x).flatten(), expected)
+
+
+@pytest.mark.parametrize("name", ["convnext_atto", "resnet18", "swin_tiny_patch4_window7_224"])
+def test_reported_channels_and_strides_match_the_maps(name: str) -> None:  # TC17
+    """swin returns channels-last maps, and resnet18 has a fifth stage at stride 2."""
+    enc = TimmImageEncoder(model_name=name, pretrained=False).eval()
+    with torch.no_grad():
+        maps = enc(torch.rand(1, 3, 224, 224))
+    assert enc.strides == [4, 8, 16, 32]
+    assert [m.shape[1:] for m in maps] == [
+        (c, 224 // s, 224 // s) for c, s in zip(enc.channels, enc.strides, strict=True)
+    ]
+
+
+def test_backbone_without_a_pyramid_reports_its_real_strides() -> None:
+    enc = TimmImageEncoder(model_name="vit_tiny_patch16_224", pretrained=False)
+    assert enc.strides == [16, 16, 16, 16]  # so the contract rejects it
+
+
+def test_backbone_without_drop_path_support_builds_with_null() -> None:
+    enc = TimmImageEncoder(model_name="densenet121", pretrained=False, drop_path_rate=None)
+    assert enc.strides == [4, 8, 16, 32]
+
+
+@pytest.mark.parametrize(
+    ("name", "rate", "expected"),
+    [
+        ("convnext_atto", 0.1, 0.1),
+        ("convnext_atto", 0.0, 0.0),
+        ("swin_tiny_patch4_window7_224", 0.0, 0.0),  # timm's own default is 0.1
+    ],
+)
+def test_configured_drop_path_rate_is_applied(name: str, rate: float, expected: float) -> None:
+    enc = TimmImageEncoder(model_name=name, pretrained=False, drop_path_rate=rate)
+    rates = [float(m.drop_prob) for m in enc.modules() if isinstance(m, DropPath)]
+    assert max(rates, default=0.0) == pytest.approx(expected)

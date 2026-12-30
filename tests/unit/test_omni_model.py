@@ -7,6 +7,8 @@ from torch import Tensor, nn
 from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.registry import REGISTRY
 from omni_vision.models.omni import OmniModel, build_model
+from omni_vision.tasks.base import Task
+from tests.doubles import MeanTask
 
 TEACHER_DIMS = {"t1": 32, "t2": 24}
 
@@ -124,7 +126,6 @@ class PlainEncoder(nn.Module):
     modality = "image"
     channels: ClassVar[list[int]] = [4, 8, 8, 12]
     strides: ClassVar[list[int]] = [4, 8, 16, 32]
-    out_channels = 12
 
     def __init__(self) -> None:
         super().__init__()
@@ -181,3 +182,109 @@ def test_neck_contract_violation_names_config_path(monkeypatch: pytest.MonkeyPat
     monkeypatch.setitem(REGISTRY._items["neck"], "custom", NoSummary)
     with pytest.raises(ConfigError, match=r"model\.neck.*custom.*summary_channels"):
         build_model({**_model_cfg(), "neck": {"name": "custom"}}, _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_misplaced_encoder_error_says_where_it_belongs() -> None:
+    cfg = {**_model_cfg(), "encoders": {"image": {"name": "dummy_lidar"}}}
+    with pytest.raises(ConfigError, match=r"put it under model\.encoders\.lidar"):
+        build_model(cfg, _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_non_image_encoder_contract_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:  # TC16
+    class NoChannels(nn.Module):
+        modality = "lidar"
+
+    monkeypatch.setitem(REGISTRY._items["modality"], "custom", NoChannels)
+    with pytest.raises(ConfigError, match=r"model\.encoders\.lidar.*custom.*out_channels"):
+        _model(lidar={"name": "custom"})
+
+
+class BareTask(nn.Module):
+    def __init__(self, **_: Any) -> None:
+        super().__init__()
+
+
+class NoTargetTask(Task):
+    def __init__(self, task_name: str, **_: Any) -> None:
+        super().__init__(task_name, ("image",))
+
+
+class NoLossTask(NoTargetTask):
+    def targets(self, batch: Any, teachers: Any) -> Any:
+        return None
+
+    def forward(self, f: Any) -> Any:
+        return None
+
+
+class DuckTask(nn.Module):
+    """Not a ``Task``, and its loss is a submodule."""
+
+    requires, weight, teacher = ("image",), 1.0, None
+
+    def __init__(self, **_: Any) -> None:
+        super().__init__()
+        self.loss = nn.MSELoss()
+
+    def forward(self, f: Any) -> Any:
+        return {"mean": f.summary.mean(dim=1)}
+
+    def targets(self, batch: Any, teachers: Any) -> Any:
+        return None
+
+    def metrics(self, out: Any, target: Any) -> dict[str, Tensor]:
+        return {}
+
+
+class NoForwardTask(DuckTask):
+    forward = nn.Module.forward
+
+
+@pytest.mark.parametrize(
+    ("cls", "attribute"),
+    [
+        (BareTask, "requires"),
+        (NoTargetTask, "forward"),
+        (NoLossTask, "loss"),
+        (NoForwardTask, "forward"),
+    ],
+)
+def test_task_contract_violation_names_config_path(  # TC16
+    monkeypatch: pytest.MonkeyPatch, cls: type[nn.Module], attribute: str
+) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "custom", cls)
+    with pytest.raises(ConfigError, match=rf"tasks\.boxes.*custom.*{attribute}"):
+        build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+
+
+def test_task_needs_only_the_contract_not_the_base_class(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "custom", DuckTask)
+    model = build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+    assert set(model({"image": torch.rand(1, 3, 64, 64)})) == {"boxes"}
+
+
+def test_task_requires_must_be_a_list() -> None:
+    with pytest.raises(ConfigError, match=r"tasks\.distill_t2\.requires must be a list"):
+        build_model(_model_cfg(), _tasks_cfg(requires="image"), TEACHER_DIMS)
+
+
+def test_task_without_teacher_must_define_targets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(MeanTask, "targets", Task.targets)
+    monkeypatch.setitem(REGISTRY._items["task"], "custom", MeanTask)
+    with pytest.raises(ConfigError, match=r"tasks\.boxes.*custom.*targets"):
+        build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+
+
+def test_forward_runs_and_checks_only_the_named_tasks() -> None:
+    model = build_model(_model_cfg(), _tasks_cfg(requires=["image", "lidar"]), TEACHER_DIMS)
+    image = {"image": torch.rand(1, 3, 64, 64)}
+    assert set(model(image, tasks=["distill_t1"])) == {"distill_t1"}
+    with pytest.raises(MissingModalityError, match="distill_t2"):
+        model(image, tasks=["distill_t2"])
+
+
+def test_missing_modality_error_does_not_list_labels_as_modalities() -> None:
+    model = build_model(_model_cfg(), _tasks_cfg(requires=["image", "lidar"]), TEACHER_DIMS)
+    with pytest.raises(MissingModalityError) as exc:
+        model({"image": torch.rand(1, 3, 64, 64), "boxes_3d": [], "labels_3d": []})
+    assert exc.value.present == ["image"]

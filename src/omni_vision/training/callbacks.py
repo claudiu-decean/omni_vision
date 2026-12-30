@@ -44,11 +44,13 @@ class PcaImages(pl.Callback):
         if batch is None or trainer.sanity_checking or not trainer.is_global_zero:
             return
         module = cast(OmniLightningModule, pl_module)
+        tasks = {n: cast(Task, t) for n, t in module.model.tasks.items()}
+        tasks = {n: t for n, t in tasks.items() if t.teacher is not None}
+        if not tasks:
+            return  # only distillation has teacher features to draw
         targets, outputs = module.provider(batch), module.model(batch)
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        for name, task in module.model.tasks.items():
-            if cast(Task, task).teacher is None:
-                continue  # only distillation has teacher features to draw
+        for name, task in tasks.items():
             panel = pca_panel(
                 batch[IMAGE], targets[str(task.teacher)]["dense"], outputs[name]["dense"]
             )

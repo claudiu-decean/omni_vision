@@ -4,7 +4,7 @@
 defaults:
   - trainer: auto  # only the accelerator is used
   - logger: mlflow
-  - eval@prompts: prompts_driving  # `eval@prompts=null` skips zero-shot
+  - eval@prompts: prompts_driving  # `~eval@prompts` skips zero-shot
   - _self_
 
 ckpt: ???

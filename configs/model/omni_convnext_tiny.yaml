@@ -4,7 +4,7 @@ encoders:
     name: timm_image
     model_name: convnext_tiny.fb_in22k
     pretrained: true
-    drop_path_rate: 0.1
+    drop_path_rate: 0.1  # null for backbones that do not support it
 fusion:
   name: sum
 neck:
