@@ -47,7 +47,7 @@ def active_teachers(cfg: Mapping[str, Any] | DictConfig) -> list[str]:
     return sorted({str(t["teacher"]) for t in cfg["tasks"].values() if "teacher" in t})
 
 
-def _check_names(key: str, value: Any) -> None:
+def check_names(key: str, value: Any) -> None:
     if isinstance(value, str) or not isinstance(value, Sequence):
         raise ConfigError(
             f"{key} must be a list of module paths, such as [encoders.image], got {value!r}"
@@ -67,7 +67,7 @@ def _validate_init(cfg: DictConfig) -> None:
         raise ConfigError(
             f"init.weights is '{init['weights']}'. Available: {', '.join(INIT_WEIGHTS)}"
         )
-    _check_names("init.modules", init["modules"])
+    check_names("init.modules", init["modules"])
     if not init["modules"]:
         raise ConfigError("init.modules is empty, so init.ckpt would have no effect")
     if not Path(init["ckpt"]).is_file():  # found now, not after the teachers are loaded
@@ -77,7 +77,7 @@ def _validate_init(cfg: DictConfig) -> None:
 def validate(cfg: DictConfig) -> None:
     """Cross-field checks Hydra cannot express. Raises ConfigError."""
     if cfg.get("freeze") is not None:
-        _check_names("freeze", cfg["freeze"])
+        check_names("freeze", cfg["freeze"])
     _validate_init(cfg)
     for group in ("teachers", "tasks"):
         for key, node in cfg.get(group, {}).items():

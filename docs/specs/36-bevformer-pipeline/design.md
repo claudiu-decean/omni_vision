@@ -165,7 +165,7 @@ Only `encoders.image` is transferred by default. The stage 1 neck (`fpn_lite`) h
 
 ### D6. Pipeline config
 ```yaml
-# configs/pipeline/bevformer_v2.yaml
+# configs/pipeline/bevformer_v2.yaml, chosen with pipeline=bevformer_v2
 common: []                      # overrides for every stage, e.g. [trainer=mps, logger=none]
 stages:
   backbone:
@@ -182,7 +182,7 @@ make train-pipeline ARGS="stages.detector.freeze=[encoders.image]"     # freeze
 make train-pipeline ARGS="stages.backbone.ckpt=<path>"                 # reuse a backbone
 make train-pipeline ARGS="resume=<pipeline run dir>"
 ```
-Before training, the pipeline composes and validates every stage, checks that references form a chain, compares the validation splits (AC1.8), and builds the transferred modules without weights to compare their shapes (AC1.7). Finding such a mistake after hours of stage 1 would be costly.
+Before training, the pipeline composes and validates every stage, checks that references form a chain, compares the validation splits along the chain (AC1.8), and builds the transferred modules without pretrained weights to compare their shapes (AC1.7). Official splits of different versions are not always compatible: two train scenes of mini are val scenes of trainval, so a backbone trained on mini cannot start a detector on trainval. Finding such a mistake after hours of stage 1 would be costly.
 
 `pipeline.json` is replaced atomically after each change. For each stage it holds the status, command, config hash, run folder, and checkpoint path and hash.
 
