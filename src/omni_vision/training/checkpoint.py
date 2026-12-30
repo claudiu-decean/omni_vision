@@ -59,7 +59,7 @@ def student_weights(
     return {k.removeprefix(MODEL_PREFIX): v for k, v in state.items() if k.startswith(MODEL_PREFIX)}
 
 
-def _differences(target: Mapping[str, Tensor], source: Mapping[str, Tensor]) -> list[str]:
+def weight_differences(target: Mapping[str, Tensor], source: Mapping[str, Tensor]) -> list[str]:
     return [
         *(f"missing in the checkpoint: {k}" for k in target if k not in source),
         *(f"not in the model: {k}" for k in source if k not in target),
@@ -87,13 +87,22 @@ def init_modules(
         part = {k.removeprefix(prefix): v for k, v in state.items() if k.startswith(prefix)}
         if not part:
             raise ConfigError(f"init.modules: {path} has no weights for '{name}'")
-        if problems := _differences(module.state_dict(), part):
+        if problems := weight_differences(module.state_dict(), part):
             shown = "\n  ".join(problems[:5])
             more = f"\n  and {len(problems) - 5} more" if len(problems) > 5 else ""
             raise ConfigError(f"init.modules: '{name}' does not match {path}:\n  {shown}{more}")
         parts[name] = part
     for name, module in modules.items():
         module.load_state_dict(parts[name])
+
+
+def build_student(cfg: Mapping[str, Any], teacher_dims: Mapping[str, int]) -> OmniModel:
+    """The student with random weights: no pretrained backbone is downloaded."""
+    model_cfg = copy.deepcopy(cfg["model"])
+    for encoder in model_cfg["encoders"].values():
+        if "pretrained" in encoder:
+            encoder["pretrained"] = False
+    return build_model(model_cfg, cfg["tasks"], teacher_dims)
 
 
 def load_student(path: str | Path, weights: Weights = "auto") -> LoadedStudent:
@@ -103,11 +112,7 @@ def load_student(path: str | Path, weights: Weights = "auto") -> LoadedStudent:
     """
     ckpt = read_checkpoint(path)
     cfg: dict[str, Any] = ckpt["hyper_parameters"]
-    model_cfg = copy.deepcopy(cfg["model"])
-    for encoder in model_cfg["encoders"].values():
-        if "pretrained" in encoder:
-            encoder["pretrained"] = False
     dims = dict(ckpt[TEACHER_DIMS])
-    model = build_model(model_cfg, cfg["tasks"], dims)
+    model = build_student(cfg, dims)
     model.load_state_dict(student_weights(ckpt, path, weights))
     return LoadedStudent(model.eval(), cfg, dims)

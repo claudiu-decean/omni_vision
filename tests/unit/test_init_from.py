@@ -195,19 +195,40 @@ def test_init_ignores_modules_whose_name_only_starts_the_same(
     init_modules(_model(tiny_overrides, tmp_path), tiny_ckpt, ["neck"])
 
 
-def test_init_skips_the_pretrained_download(
-    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("modules", "download"), [("[encoders.image]", False), ("[encoders]", False), ("[neck]", True)]
+)
+def test_only_a_replaced_encoder_skips_the_pretrained_download(
+    tiny_overrides: list[str],
+    tiny_ckpt: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    modules: str,
+    download: bool,
 ) -> None:
-    def no_download(*_: object, **__: object) -> None:
-        raise AssertionError("the checkpoint already has the encoder's weights")
-
-    monkeypatch.setattr("timm.models._builder.load_pretrained", no_download)
+    downloads: list[object] = []
+    monkeypatch.setattr(
+        "timm.models._builder.load_pretrained", lambda *a, **_: downloads.append(a[0])
+    )
     _start(
         tiny_overrides,
         tmp_path / "init",
         "model.encoders.image.pretrained=true",
         f"init.ckpt='{tiny_ckpt}'",
+        f"init.modules={modules}",
     )
+    assert bool(downloads) is download
+
+
+@pytest.mark.filterwarnings("ignore:The dirpath has changed:UserWarning")
+def test_a_checkpoint_from_before_freeze_resumes(
+    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path
+) -> None:
+    ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)
+    del ckpt["hyper_parameters"]["freeze"], ckpt["hyper_parameters"]["init"]
+    torch.save(ckpt, tiny_ckpt)
+    steps = ["+trainer.max_steps=2", "+trainer.limit_val_batches=0", f"ckpt_path='{tiny_ckpt}'"]
+    assert train(compose([*tiny_overrides, *steps]), tmp_path / "on")[1].global_step == 2
 
 
 def test_a_config_from_before_init_still_trains(tiny_overrides: list[str], tmp_path: Path) -> None:

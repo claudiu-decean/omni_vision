@@ -1,0 +1,14 @@
+# Train several stages in one command, each starting from the one before:
+#   python -m omni_vision.cli.pipeline pipeline=tiny [stages.<name>.<key>=<value> ...]
+defaults:
+  - pipeline: ???  # a file in configs/pipeline/
+  - _self_
+
+run_name: pipeline
+output_dir: outputs
+
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: ${output_dir}/${run_name}/${now:%Y-%m-%d_%H-%M-%S}

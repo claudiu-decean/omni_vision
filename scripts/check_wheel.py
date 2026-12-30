@@ -8,6 +8,7 @@ from pathlib import Path
 
 REQUIRED = (
     "omni_vision/configs/config.yaml",
+    "omni_vision/configs/pipeline.yaml",
     "omni_vision/configs/experiment/poc_distill.yaml",
     "omni_vision/data/nuscenes_splits.json",
 )

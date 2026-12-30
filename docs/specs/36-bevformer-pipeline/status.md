@@ -24,6 +24,7 @@
 | 2026-12-30 | Overlay check T2.6 (#38) | passed | `scripts/draw_boxes.py` on train samples 5, 100, 200 and 300 and val sample 20, day and night: boxes fit in all six cameras, headings are right, and parked cars also fit in the previous frame after the ego motion. Fast objects next to the car are slightly off, because cameras and lidar fire at different times. Boxes keep only the yaw, so on slopes corners can be up to 0.3 m off |
 | 2026-12-30 | PR review #54 | approved | Two rounds by a separate reviewer agent. 3,307 real boxes are drawn within 1.2e-3 px of the devkit. Its missing-test finding was fixed before the merge; two small follow-ups are in T5 |
 | 2026-12-30 | Build T3 (#39) | green | Six real steps on MPS from the SigLIP2-distilled checkpoint: a frozen encoder stays bit-identical (0.74 GB allocated before the optimizer step), a fine-tuned one changes (1.22 GB) |
+| 2026-12-30 | PR review #55 | approved | Two rounds by a separate reviewer agent. It found missing tests for several modules at once and an unsafe resume with another `freeze`, both fixed before the merge |
 
 ## Decisions
 - 2026-12-30: Every PR needs a review by a separate agent before it merges (requested by @claudiu-decean; software_factory #17).

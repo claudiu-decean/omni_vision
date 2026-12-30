@@ -1,0 +1,28 @@
+# @package _global_
+# Two tiny distillation stages on random images, to try the pipeline in seconds on a CPU.
+common:  # training overrides for every stage
+  - model.encoders.image.model_name=convnext_atto
+  - model.encoders.image.pretrained=false
+  - teachers@teachers.dinov3=tiny_vit
+  - ~teachers.siglip2
+  - ~tasks.distill_siglip2
+  - data=synthetic
+  - data.image_size=[64,128]
+  - data.num_train=8
+  - data.num_val=4
+  - trainer=cpu
+  - trainer.max_epochs=1
+  - logger=none
+  - pca_images=0
+stages:
+  backbone:
+    overrides: []
+    ckpt: null  # an existing checkpoint skips this stage, and stages that only lead to it
+    init: null
+    freeze: []
+  second:
+    overrides: [model.neck.out_channels=64]
+    ckpt: null
+    # ckpt: best | last; the rest is as in `init` of the training config
+    init: {from: backbone, ckpt: best, weights: auto, modules: [encoders.image]}
+    freeze: []  # [encoders.image] keeps the backbone fixed
