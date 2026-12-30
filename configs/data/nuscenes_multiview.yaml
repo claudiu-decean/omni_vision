@@ -1,0 +1,12 @@
+# Six synchronized cameras with calibration, history and 3D boxes, for 3D detection.
+name: nuscenes_multiview
+root: ${oc.env:NUSCENES_ROOT,data/nuscenes}
+version: v1.0-mini  # or v1.0-trainval
+cameras: [CAM_FRONT, CAM_FRONT_LEFT, CAM_FRONT_RIGHT, CAM_BACK, CAM_BACK_LEFT, CAM_BACK_RIGHT]
+val_split: official  # official (the nuScenes split) | last (the last val_scenes scenes by name)
+val_scenes: 2
+image_size: [448, 800]  # H, W
+history: [-1]  # earlier keyframes, 0.5 s apart; [] for a single frame
+augment: true  # colors only
+batch_size: 1
+num_workers: 4
