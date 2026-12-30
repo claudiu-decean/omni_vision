@@ -79,8 +79,9 @@ def _camera_rotation(yaw: float) -> list[float]:
 def fake_nuscenes(tmp_path: Path) -> Path:
     """nuScenes tree: 3 scenes x 2 samples x 6 cameras, plus lidar and sweep rows (negatives).
 
-    The car drives 5 m per keyframe along global x. Cameras fire 1 m later than the lidar, and
-    they look 60 degrees apart. Each sample has a moving car 20 m ahead, a cone without lidar or
+    The car drives 5 m per keyframe along global x. Cameras fire 0.5 m (first keyframe) or 1 m
+    (second) later than the lidar, and look 60 degrees apart. Each image has its own color, and a
+    white patch on the left. Each sample has a moving car 20 m ahead, a cone without lidar or
     radar points, and an animal, which is not a detection class.
     """
     root = tmp_path / "nuscenes"
@@ -149,7 +150,7 @@ def fake_nuscenes(tmp_path: Path) -> Path:
             for key in (True, False):
                 name = f"{'samples' if key else 'sweeps'}/{c}/{sample['token']}.jpg"
                 pose = f"pose-{name}"
-                late = 0.0 if c == "LIDAR_TOP" else 1.0
+                late = 0.0 if c == "LIDAR_TOP" else 0.5 + 0.5 * k
                 tables["ego_pose"].append(
                     {
                         "token": pose,
@@ -168,7 +169,9 @@ def fake_nuscenes(tmp_path: Path) -> Path:
                 )
                 if key and c != "LIDAR_TOP":
                     (root / name).parent.mkdir(parents=True, exist_ok=True)
-                    Image.new("RGB", (32, 18), (200, 100, 50)).save(root / name)
+                    image = Image.new("RGB", (32, 18), (40 + 40 * s, 40 + 80 * k, 50))
+                    image.paste((255, 255, 255), (2, 5, 10, 13))
+                    image.save(root / name)
     (root / "v1.0-mini").mkdir()
     for table, rows in tables.items():
         (root / "v1.0-mini" / f"{table}.json").write_text(json.dumps(rows))

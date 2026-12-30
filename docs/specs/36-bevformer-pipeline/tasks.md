@@ -27,6 +27,7 @@ Quaternions, rigid transforms, projection, and the image resize/crop matrix. Tes
 ### T2.3 Official split
 `val_split: official | last` for both nuScenes datasets. Tests: TC22. Files: `data/nuscenes.py`, `data/nuscenes_splits.json`, `configs/data/*.yaml`.
 ### T2.4 `nuscenes_multiview`
+Before the first full nuScenes run: store the poses and boxes of a split in a few stacked tensors. With tables of trainval size, start-up takes 30 s and peaks at 8 GB per process (review of #53).
 Take the yaw from the rotated heading vector, not from a yaw-pitch-roll split (review of #52).
 Reuses the table reader. Tests: TC19, TC23, TC24, TC25. Files: `data/nuscenes_multiview.py`, `tests/conftest.py`.
 ### T2.5 `synthetic_multiview`

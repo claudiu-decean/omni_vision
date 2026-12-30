@@ -12,6 +12,7 @@ from omni_vision.core.boxes import DETECTION_CLASSES
 from omni_vision.core.errors import ConfigError, DatasetNotFoundError
 from omni_vision.core.geometry import project
 from omni_vision.data.datamodule import OmniDataModule
+from omni_vision.data.nuscenes_multiview import _velocity
 
 pytestmark = pytest.mark.integration
 
@@ -81,6 +82,50 @@ def test_velocity_is_unknown_without_a_close_neighbour(fake_nuscenes: Path) -> N
     assert _ds(fake_nuscenes)[0]["boxes_3d"][0, 7:].isnan().all()  # 2 s apart
 
 
+def _track(*steps: tuple[float, float]) -> tuple[dict[str, Any], dict[str, float]]:
+    """Annotations of one object at (seconds, global x), linked in order."""
+    rows = {
+        str(i): {
+            "sample_token": f"s{i}",
+            "translation": [x, 0.0, 0.0],
+            "prev": str(i - 1) if i else "",
+            "next": str(i + 1) if i + 1 < len(steps) else "",
+        }
+        for i, (_, x) in enumerate(steps)
+    }
+    return rows, {f"s{i}": t for i, (t, _) in enumerate(steps)}
+
+
+@pytest.mark.parametrize(
+    ("steps", "at", "expected"),
+    [
+        (((0, 0), (0.5, 1), (1, 6)), 1, 6.0),  # centered, not 2 or 10
+        (((0, 0), (0.5, 1), (1, 6)), 0, 2.0),
+        (((0, 0), (0.5, 1), (1, 6)), 2, 10.0),
+        (((0, 0), (1, 1), (2, 6)), 1, 3.0),  # 2 s between both neighbours is still allowed
+        (((0, 0), (2, 6)), 0, math.nan),  # 2 s to a single neighbour is not
+        (((0, 0), (1.6, 1), (3.2, 6)), 1, math.nan),
+        (((0, 0),), 0, math.nan),
+    ],
+)
+def test_velocity_follows_the_devkit_rules(
+    steps: tuple[tuple[float, float], ...], at: int, expected: float
+) -> None:
+    rows, seconds = _track(*steps)
+    velocity = _velocity(rows[str(at)], rows, seconds)
+    torch.testing.assert_close(velocity[0].item(), expected, equal_nan=True)
+
+
+def test_box_with_radar_points_only_is_kept(fake_nuscenes: Path) -> None:
+    _edit(
+        fake_nuscenes,
+        "sample_annotation",
+        lambda a: a.update(num_radar_pts=int("cone" in a["token"])),
+    )
+    labels = _ds(fake_nuscenes)[0]["labels_3d"]
+    assert [DETECTION_CLASSES[i] for i in labels] == ["car", "traffic_cone"]
+
+
 def test_ego2img_uses_the_camera_time_pose_and_the_resized_image(fake_nuscenes: Path) -> None:
     sample = _ds(fake_nuscenes)[1]
     # The car is 20 m ahead of the lidar pose, 1 m to the left and 1 m high. The camera is 1 m
@@ -100,6 +145,8 @@ def test_ego_motion_maps_the_current_frame_to_history(fake_nuscenes: Path) -> No
     before = _ds(fake_nuscenes)[0]
     torch.testing.assert_close(sample["image"][0], before["image"][-1])
     torch.testing.assert_close(sample["ego2img"][0], before["ego2img"][-1])
+    for key in ("image", "ego2img"):  # so the checks above can tell the frames apart
+        assert not torch.allclose(sample[key][0], sample[key][-1], atol=1e-2)
 
 
 def test_scene_start_history_is_invalid_not_other_scene(fake_nuscenes: Path) -> None:  # TC24
@@ -114,8 +161,8 @@ def test_scene_start_history_is_invalid_not_other_scene(fake_nuscenes: Path) -> 
     assert ds[3]["history_valid"].tolist() == [False, True]  # oldest first
 
 
-@pytest.mark.parametrize("history", [[0], [1], [-1, -1]])
-def test_history_must_list_earlier_frames(fake_nuscenes: Path, history: list[int]) -> None:
+@pytest.mark.parametrize("history", [[0], [1], [-1, -1], [-1.5], -2, None, "-1"])
+def test_history_must_list_earlier_frames(fake_nuscenes: Path, history: Any) -> None:
     with pytest.raises(ConfigError, match=r"data\.history"):
         _ds(fake_nuscenes, history=history)
 
@@ -154,6 +201,10 @@ def test_augmentation_changes_colors_but_not_geometry(fake_nuscenes: Path) -> No
     plain, augmented = _ds(fake_nuscenes)[1], _ds(fake_nuscenes, augment=True)[1]
     assert not torch.equal(plain["image"], augmented["image"])
     torch.testing.assert_close(plain["ego2img"], augmented["ego2img"])
+    for sample in (plain, augmented):  # the white patch, at 2-10 of 32 and 5-13 of 18 pixels
+        image = sample["image"].mean(2)
+        inside, outside = image[..., 12:24, 6:18], image[..., 22:]
+        assert (inside.amin((-1, -2)) > outside.amax((-1, -2))).all()
     val = [_ds(fake_nuscenes, "val", augment=a)[0]["image"] for a in (True, False)]
     torch.testing.assert_close(*val)
 

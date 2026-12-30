@@ -35,6 +35,17 @@ LIDAR = "LIDAR_TOP"
 MAX_VELOCITY_GAP = 1.5  # seconds between two annotations, as in nuscenes-devkit
 
 
+def check_history(history: Any) -> list[int]:
+    """Keyframe offsets, oldest first."""
+    valid = isinstance(history, list | tuple) and all(type(o) is int and o < 0 for o in history)
+    if not valid or len(set(history)) < len(history):
+        raise ConfigError(
+            "data.history must list different negative whole numbers, such as [-1], "
+            f"got {history!r}"
+        )
+    return sorted(history)
+
+
 @dataclass(frozen=True)
 class View:
     path: Path
@@ -102,11 +113,7 @@ class NuScenesMultiviewDataset(Dataset[dict[str, Any]]):
         if split not in SPLITS:
             raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
         check_cameras(cameras)
-        if any(offset >= 0 for offset in history) or len(set(history)) < len(history):
-            raise ConfigError(
-                f"data.history must list different negative keyframe offsets, got {list(history)}"
-            )
-        self.history = sorted(int(offset) for offset in history)  # oldest first
+        self.history = check_history(history)
         self.cameras = tuple(cameras)
         self.size = (int(image_size[0]), int(image_size[1]))
         self.transform = build_multiview_transform(self.size, augment=augment and split == "train")
