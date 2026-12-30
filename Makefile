@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test build audit run train clean
+.PHONY: help setup lint format typecheck test build audit run train export clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-10s %s\n",$$1,$$2}'
@@ -7,10 +7,11 @@ help: ## Show targets
 TORCH ?= cpu
 # Always pass the torch extra: a bare `uv run` re-syncs without extras and swaps torch
 # for PyPI's default (CUDA) build on Linux.
-RUN := uv run --extra $(TORCH)
+EXTRAS := --extra $(TORCH) --extra export
+RUN := uv run $(EXTRAS)
 
 setup: ## Install dependencies (incl. dev); TORCH=cpu|cu132 selects the torch build on Linux
-	uv sync --extra $(TORCH) --dev
+	uv sync $(EXTRAS) --dev
 
 lint: ## Lint + format check (ruff incl. bandit-style S rules)
 	$(RUN) ruff check .
@@ -45,6 +46,9 @@ run: ## Run the app
 # torch reads PYTORCH_ENABLE_MPS_FALLBACK once at import, so it is exported here, not set from config.
 train: ## Train; pass Hydra overrides via ARGS, e.g. make train ARGS="experiment=poc_distill"
 	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.train $(ARGS)
+
+export: ## Export a checkpoint, e.g. make export ARGS="ckpt=path/to/last.ckpt format=onnx"
+	$(RUN) python -m omni_vision.cli.export $(ARGS)
 
 clean:
 	rm -rf dist .pytest_cache .mypy_cache .ruff_cache coverage .coverage

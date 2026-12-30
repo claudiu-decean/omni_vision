@@ -1,0 +1,14 @@
+# Export a checkpoint: python -m omni_vision.cli.export ckpt=<path> [format=onnx|coreml]
+# Quote paths that contain '=':  "ckpt='epoch=1-step=2.ckpt'"
+ckpt: ???
+format: onnx     # onnx | coreml (macOS only)
+precision: fp16  # CoreML only: fp16 | fp32
+name: omni_vision
+out_dir: outputs/export
+
+hydra:
+  output_subdir: null
+  job:
+    chdir: false
+  run:
+    dir: ${out_dir}

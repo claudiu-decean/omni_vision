@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 import torch
+
+from omni_vision.cli.train import train
+from omni_vision.config import compose
 
 # Random-init ConvNeXt-atto student, two seeded tiny_vit teachers, synthetic 64x128 data,
 # CPU trainer, no tracker, no warmup. Nothing is downloaded.
@@ -43,3 +48,13 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if "mps" in item.keywords:
             item.add_marker(skip)
+
+
+@pytest.fixture
+def tiny_ckpt(tmp_path: Path) -> Path:
+    """A checkpoint of the tiny config, written by Lightning after one training step."""
+    cfg = compose([*TINY_OVERRIDES, "+trainer.max_steps=1", "+trainer.limit_val_batches=0"])
+    _, trainer = train(cfg, tmp_path / "run")
+    path = tmp_path / "tiny.ckpt"
+    trainer.save_checkpoint(path)
+    return path
