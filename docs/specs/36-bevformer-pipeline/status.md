@@ -20,6 +20,7 @@
 | 2026-12-30 | Build T2.1–T2.3 (#38) | green | 310 passed, coverage 99%. Class names, all 23 mini categories and yaw-only box corners match nuscenes-devkit 1.2.0, and the reviewer measured at most 4.6e-4 px projection error against it on real data; the official mini split gives 323 train and 81 val samples |
 | 2026-12-30 | PR review #52 | approved | Two rounds by a separate reviewer agent; its missing-test finding was fixed before the merge |
 | 2026-12-30 | Build T2.4 (#38) | green | `make lint typecheck test build` passed. Against nuscenes-devkit 1.2.0 on 42 real mini samples (1,533 boxes, 1,862 projections): at most 1e-4 px, 4e-6 m, 6e-6 m/s and 2e-7 rad difference |
+| 2026-12-30 | PR review #53 | approved | Two rounds by a separate reviewer agent. All 404 mini samples match the devkit; tests that could not tell frames apart were fixed before the merge |
 | 2026-12-30 | Overlay check T2.6 (#38) | passed | `scripts/draw_boxes.py` on train samples 5, 100, 200 and 300 and val sample 20, day and night: boxes fit in all six cameras, headings are right, and parked cars also fit in the previous frame after the ego motion. Fast objects next to the car are slightly off, because cameras and lidar fire at different times. Boxes keep only the yaw, so on slopes corners can be up to 0.3 m off |
 
 ## Decisions

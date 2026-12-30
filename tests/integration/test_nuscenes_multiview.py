@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 import torch
+from omegaconf import OmegaConf
 
 from omni_vision.components import build
 from omni_vision.config import compose
@@ -12,7 +13,7 @@ from omni_vision.core.boxes import DETECTION_CLASSES
 from omni_vision.core.errors import ConfigError, DatasetNotFoundError
 from omni_vision.core.geometry import project
 from omni_vision.data.datamodule import OmniDataModule
-from omni_vision.data.nuscenes_multiview import _velocity
+from omni_vision.data.nuscenes_multiview import _velocity, check_history
 
 pytestmark = pytest.mark.integration
 
@@ -165,6 +166,10 @@ def test_scene_start_history_is_invalid_not_other_scene(fake_nuscenes: Path) -> 
 def test_history_must_list_earlier_frames(fake_nuscenes: Path, history: Any) -> None:
     with pytest.raises(ConfigError, match=r"data\.history"):
         _ds(fake_nuscenes, history=history)
+
+
+def test_history_accepts_a_hydra_list() -> None:
+    assert check_history(OmegaConf.create([-1, -4])) == [-4, -1]
 
 
 def test_no_history_and_fewer_cameras(fake_nuscenes: Path) -> None:
