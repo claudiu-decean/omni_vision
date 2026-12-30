@@ -3,6 +3,8 @@
 Run with ``uv run --extra cpu pytest -m network --no-cov``. DINOv3 is gated and needs HF_TOKEN.
 """
 
+from typing import Any
+
 import pytest
 import torch
 from omegaconf import OmegaConf
@@ -14,13 +16,17 @@ from omni_vision.core.errors import TeacherAccessError
 pytestmark = [pytest.mark.integration, pytest.mark.network]
 
 
+def _load_or_skip(name: str) -> Any:
+    cfg: Any = OmegaConf.to_container(compose().teachers[name], resolve=True)
+    try:
+        return build("teacher", cfg)
+    except TeacherAccessError as e:
+        return pytest.skip(str(e))
+
+
 @pytest.mark.parametrize("name", ["dinov3", "siglip2"])
 def test_real_teachers_load_and_output_shapes(name: str) -> None:
-    cfg = OmegaConf.to_container(compose().teachers[name], resolve=True)
-    try:
-        teacher = build("teacher", cfg)  # type: ignore[arg-type]
-    except TeacherAccessError as e:
-        pytest.skip(str(e))
+    teacher = _load_or_skip(name)
     out = teacher(torch.rand(1, 3, 256, 448))
     assert out["summary"].shape == (1, 768)
     assert out["dense"].shape == (1, 768, 16, 28)
