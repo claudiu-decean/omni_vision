@@ -42,8 +42,9 @@ audit: ## Vulnerability audit of dependencies
 run: ## Run the app
 	$(RUN) python -m omni_vision
 
+# torch reads PYTORCH_ENABLE_MPS_FALLBACK once at import, so it is exported here, not set from config.
 train: ## Train; pass Hydra overrides via ARGS, e.g. make train ARGS="experiment=poc_distill"
-	$(RUN) python -m omni_vision.cli.train $(ARGS)
+	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.train $(ARGS)
 
 clean:
 	rm -rf dist .pytest_cache .mypy_cache .ruff_cache coverage .coverage
