@@ -5,6 +5,7 @@ defaults:
   - override /trainer: auto
 
 run_name: poc_distill
+ema_decay: 0.999
 data:
   image_size: [256, 448]
   batch_size: ${trainer.batch_size}  # mps 16 (32 GB Mac, online teachers), cuda 64

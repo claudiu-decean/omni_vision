@@ -42,7 +42,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC34 | AC5.4 | unit | test_transforms_output_448x256_in_unit_range | tests/unit/test_transforms.py | green |
 | TC35 | AC5.5 | unit | test_waymo_stub_not_implemented_points_to_adapter | tests/unit/test_waymo_stub.py | green |
 | TC36 | AC5.6 | integration | test_download_script_without_creds_exits_nonzero_with_instructions | tests/integration/test_download_script.py | green |
-| TC37 | AC6.1 | integration | test_mlflow_run_has_config_sha_losses_ckpt_pca | tests/integration/test_tracking.py | planned |
+| TC37 | AC6.1 | integration | test_mlflow_run_has_config_sha_losses_ckpt_pca | tests/integration/test_tracking.py | green |
 | TC38 | AC6.2 | unit | test_wandb_without_key_forces_offline | tests/unit/test_loggers.py | green |
 | TC39 | AC6.3 | integration | test_logger_none_writes_nothing | tests/integration/test_tracking.py | green |
 | TC40 | AC6.4 | integration | test_best_last_ckpt_saved_and_resume | tests/integration/test_tracking.py | green |
@@ -63,12 +63,12 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | SigLIP2 green locally; DINOv3 waits for HF access |
 | TC56 | NFR-security | unit | test_config_snapshot_redacts_token_and_key_fields | tests/unit/test_loggers.py | green |
 | TC57 | NFR-repro | unit | test_same_seed_same_first_step_loss_cpu | tests/unit/test_lightning_module.py | green |
-| TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | planned |
+| TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | green |
 | TC59 | NFR-perf-CI | CI | test job duration < 5 min (`pytest --durations`, CI timing) | .github/workflows/ci.yml | planned |
-| TC60 | NFR-observability | unit | test_non_finite_loss_stops_run_naming_task | tests/unit/test_lightning_module.py | planned |
+| TC60 | NFR-observability | unit | test_non_finite_loss_stops_run_naming_task | tests/unit/test_lightning_module.py | green |
 | TC61 | AC10.3 | unit | test_teacher_revisions_are_commit_hashes | tests/integration/test_config_compose.py | green |
 | TC62 | AC8.3 | unit | test_load_student_builds_no_teacher_and_downloads_nothing | tests/unit/test_checkpoint.py | green |
-| TC63 | AC6.4 | unit | test_ema_tracks_student_only_and_round_trips_through_checkpoint | tests/unit/test_ema.py | planned |
+| TC63 | AC6.4 | unit | test_ema_tracks_student_only_and_round_trips_through_checkpoint | tests/unit/test_ema.py | green |
 
 ## Fixtures and test data
 - `tiny_teacher` fixtures (registered as `tiny_vit`): random ViT-like modules (dim 32, patch 16) with the `Teacher` interface. One variant has a text tower for zero-shot tests.

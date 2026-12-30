@@ -58,15 +58,16 @@ def test_mlflow_run_has_config_sha_losses_ckpt_pca(  # TC37
     assert len({m.step for m in history}) == 4  # every step of 16 images / batch 4
     files = _artifacts(client, run.info.run_id)
     assert "config.yaml" in files
+    assert "pca/epoch000-distill_dinov3.png" in files
     assert {Path(f).name for f in files} >= {"best.ckpt", "last.ckpt"}
     text = Path(client.download_artifacts(run.info.run_id, "config.yaml")).read_text()
     assert "hunter2" not in text + str(run.data.params)
 
 
 def test_logger_none_writes_nothing(tiny_overrides: list[str], tmp_path: Path) -> None:  # TC39
-    train(compose([*tiny_overrides, "trainer.max_epochs=1"]), tmp_path / "out")
+    train(compose([*tiny_overrides, "trainer.max_epochs=1", "pca_images=0"]), tmp_path / "out")
     assert [p.name for p in tmp_path.iterdir()] == ["out"]
-    assert [p.name for p in (tmp_path / "out").iterdir()] == ["checkpoints"]
+    assert [p.name for p in (tmp_path / "out").iterdir()] == ["checkpoints"]  # local files only
 
 
 # A resumed run writes to its own folder and tracks its own best checkpoint.

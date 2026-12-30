@@ -18,6 +18,9 @@ seed: 42
 output_dir: outputs
 ckpt_path: null  # resume from this checkpoint, e.g. <run dir>/checkpoints/last.ckpt
 
+ema_decay: null  # e.g. 0.999: also keep an average of the student's weights and validate on it
+pca_images: 4    # validation samples to draw as teacher/student feature images; 0 turns it off
+
 # online: run teachers every step; offline: read precomputed features (see cli.cache_teachers)
 teacher_provider:
   mode: online
