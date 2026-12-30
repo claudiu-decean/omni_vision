@@ -20,8 +20,9 @@ _EDGES += [(a + 4, b + 4) for a, b in _EDGES] + [(i, i + 4) for i in range(4)]
 _EDGES += [(0, 2), (1, 3)]  # a cross marks the front
 
 
-def _segments(corners: Tensor, ego2img: Tensor) -> list[tuple[float, float, float, float]]:
-    """Visible part of each box edge, in pixels."""
+def box_segments(box: Tensor, ego2img: Tensor) -> list[tuple[float, float, float, float]]:
+    """The edges of one box in pixels, cut where they pass behind the camera."""
+    corners = box_corners(box[None])[0]
     _, depth = project(corners, ego2img)
     lines = []
     for a, b in _EDGES:
@@ -42,8 +43,8 @@ def draw_boxes(image: Tensor, ego2img: Tensor, boxes: Tensor, labels: Tensor) ->
     """``image`` ``[3, H, W]`` in [0, 1] with the boxes that its camera sees."""
     out: Image.Image = to_pil_image(image.cpu())
     pen = ImageDraw.Draw(out)
-    for corners, label in zip(box_corners(boxes), labels.tolist(), strict=True):
-        for line in _segments(corners, ego2img):
+    for box, label in zip(boxes, labels.tolist(), strict=True):
+        for line in box_segments(box, ego2img):
             pen.line(line, fill=COLORS[label], width=2)
     return out
 

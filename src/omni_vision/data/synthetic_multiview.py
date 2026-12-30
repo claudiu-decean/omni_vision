@@ -1,11 +1,14 @@
 """``synthetic_multiview``: a ring of cameras around the car that sees colored boxes.
 
-It has the format of ``nuscenes_multiview`` but needs no download. Every box is drawn as a patch in
-its class color at its projected position, so a detector can really learn from it.
+It has the format of ``nuscenes_multiview`` but needs no download. Boxes are drawn in their class
+color at their projected position, with a bright front half and a dim rear half, so a detector can
+really learn from it. Only boxes with a visible pixel are kept. The speed shows only in the history.
+The samples of a scene share the car's path, but each has its own boxes.
 """
 
 from __future__ import annotations
 
+import colorsys
 import math
 from collections.abc import Sequence
 from typing import Any
@@ -14,9 +17,9 @@ import torch
 from torch import Tensor
 from torch.utils.data import Dataset
 
-from omni_vision.core.boxes import BOX_DIM, DETECTION_CLASSES, box_corners
+from omni_vision.core.boxes import BOX_DIM, DETECTION_CLASSES
 from omni_vision.core.errors import ConfigError
-from omni_vision.core.geometry import ego_to_image, invert_rigid, project, rigid_transform
+from omni_vision.core.geometry import ego_to_image, invert_rigid, rigid_transform
 from omni_vision.core.registry import register
 from omni_vision.core.types import (
     BOXES_3D,
@@ -28,6 +31,7 @@ from omni_vision.core.types import (
     META,
 )
 from omni_vision.data.nuscenes_multiview import check_history
+from omni_vision.utils.draw import box_segments
 
 FRAME_SECONDS = 0.5
 CAMERA_HEIGHT = 1.5
@@ -64,9 +68,8 @@ class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
         self.h, self.w = int(image_size[0]), int(image_size[1])
         self.history = check_history(history)
         self.num_classes, self.max_boxes, self.max_distance = num_classes, max_boxes, max_distance
-        self.colors = torch.rand(
-            len(DETECTION_CLASSES), 3, generator=torch.Generator().manual_seed(1)
-        )
+        hues = [k / len(DETECTION_CLASSES) for k in range(len(DETECTION_CLASSES))]
+        self.colors = torch.tensor([colorsys.hsv_to_rgb(hue, 1.0, 1.0) for hue in hues])
         self.ego2img = self._cameras(cameras)
 
     def _cameras(self, count: int) -> Tensor:
@@ -94,11 +97,12 @@ class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
         return self.n
 
     def meta(self, i: int) -> dict[str, Any]:
+        x = SPEED * FRAME_SECONDS * (i % SCENE_LENGTH)
         return {
             "sample_token": f"synthetic-{self.split}-{i}",
             "scene_token": f"synthetic-{self.split}-scene-{i // SCENE_LENGTH}",
             "cameras": [f"CAM_{c}" for c in range(len(self.ego2img))],
-            "global_from_ego": torch.eye(4).tolist(),
+            "global_from_ego": rigid_transform([1.0, 0.0, 0.0, 0.0], [x, 0.0, 0.0]).tolist(),
         }
 
     def _boxes(self, g: torch.Generator) -> tuple[Tensor, Tensor]:
@@ -114,24 +118,39 @@ class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
         boxes[:, 7], boxes[:, 8] = speed * yaw.cos(), speed * yaw.sin()
         return boxes, labels
 
-    def _render(self, boxes: Tensor, labels: Tensor, noise: torch.Generator) -> Tensor:
-        """Images ``[N, 3, H, W]`` with far boxes behind near ones."""
+    def _render(
+        self, boxes: Tensor, labels: Tensor, noise: torch.Generator
+    ) -> tuple[Tensor, list[int]]:
+        """Images ``[N, 3, H, W]`` with far boxes behind near ones, and the boxes one can see."""
         images = 0.1 * torch.rand(len(self.ego2img), 3, self.h, self.w, generator=noise)
-        corners = box_corners(boxes)
-        for image, matrix in zip(images, self.ego2img, strict=True):
-            for b in boxes[:, :2].norm(dim=1).argsort(descending=True).tolist():
-                pixels, depth = project(corners[b], matrix)
-                if depth.min() < 0.5:
-                    continue
-                x0, y0 = pixels.amin(0).round().long().clamp(min=0).tolist()
-                x1, y1 = (pixels.amax(0).round().long() + 1).clamp(min=0).tolist()
-                shade = 1 - 0.5 * float(depth.mean()) / (2 * self.max_distance)
-                image[:, y0:y1, x0:x1] = shade * self.colors[labels[b], :, None, None]
-        return images
+        owner = torch.full((len(images), self.h, self.w), -1)
+        distance = boxes[:, :2].norm(dim=1)
+        halves = boxes.repeat(2, 1, 1)  # front, rear
+        halves[..., 4] /= 2
+        shift = boxes[:, 4, None] / 4 * torch.stack([boxes[:, 6].cos(), boxes[:, 6].sin()], dim=1)
+        halves[0, :, :2] += shift
+        halves[1, :, :2] -= shift
+        for b in distance.argsort(descending=True).tolist():
+            # The farther half first, so the nearer one covers it.
+            for half in halves[:, b, :2].norm(dim=1).argsort(descending=True).tolist():
+                shade = (1.0, 0.5)[half] * (1 - 0.25 * min(1.0, float(distance[b]) / 20))
+                for camera, matrix in enumerate(self.ego2img):
+                    lines = box_segments(halves[half, b], matrix)
+                    if not lines:
+                        continue
+                    ends = torch.tensor(lines).view(-1, 2)
+                    x0, y0 = ends.amin(0).round().long().clamp(min=0).tolist()
+                    x1, y1 = (ends.amax(0).round().long() + 1).clamp(min=0).tolist()
+                    color = shade * self.colors[labels[b], :, None, None]
+                    images[camera, :, y0:y1, x0:x1] = color
+                    owner[camera, y0:y1, x0:x1] = b
+        return images, [b for b in range(len(boxes)) if (owner == b).any()]
 
     def __getitem__(self, i: int) -> dict[str, Any]:
         g = torch.Generator().manual_seed(self.seed * 1_000_003 + (self.split == "val") * 7919 + i)
         boxes, labels = self._boxes(g)
+        current, visible = self._render(boxes, labels, g)
+        boxes, labels = boxes[visible], labels[visible]
         images, motions, valid = [], [], []
         for offset in self.history:
             exists = i % SCENE_LENGTH + offset >= 0
@@ -141,10 +160,10 @@ class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
             motion = invert_rigid(then).float()
             moved = boxes.clone()
             moved[:, :2] += seconds * boxes[:, 7:] + motion[:2, 3]
-            images.append(self._render(moved, labels, g))
+            images.append(self._render(moved, labels, g)[0])
             motions.append(motion)
             valid.append(exists)
-        images.append(self._render(boxes, labels, g))
+        images.append(current)
         return {
             IMAGE: torch.stack(images),
             EGO2IMG: self.ego2img.expand(len(images), -1, -1, -1).clone(),
