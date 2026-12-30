@@ -1,0 +1,46 @@
+import pytest
+import torch
+
+from omni_vision.core.registry import build
+from omni_vision.models.fusion import SumFusion
+from omni_vision.models.neck import FpnLiteNeck
+
+CHANNELS = [8, 16, 32, 64]
+
+
+def _pyramid(b: int = 2, h: int = 64, w: int = 96) -> list[torch.Tensor]:
+    return [torch.rand(b, c, h // s, w // s) for c, s in zip(CHANNELS, (4, 8, 16, 32), strict=True)]
+
+
+def test_neck_dense_stride16_and_summary_dim() -> None:  # TC9
+    neck = build("neck", {"name": "fpn_lite", "out_channels": 24}, in_channels=CHANNELS)
+    assert isinstance(neck, FpnLiteNeck)
+    pyr = _pyramid()
+    f = neck(pyr)
+    assert f.dense.shape == (2, 24, 64 // 16, 96 // 16)
+    assert f.summary.shape == (2, CHANNELS[-1])
+    assert neck.out_channels == 24
+    assert neck.summary_channels == CHANNELS[-1]
+    assert f.pyramid is pyr
+
+
+def test_neck_needs_four_stages() -> None:
+    with pytest.raises(ValueError, match="4 backbone stages"):
+        FpnLiteNeck(in_channels=[8, 16], out_channels=4)
+
+
+def test_sum_fusion_projects_and_adds_extra_modalities() -> None:
+    fusion = build("fusion", {"name": "sum"}, out_channels=6, in_channels={"lidar": 3})
+    assert isinstance(fusion, SumFusion)
+    dense = torch.zeros(2, 6, 4, 5)
+    out = fusion(dense, {"lidar": torch.rand(2, 3, 4, 5)})
+    assert out.shape == dense.shape
+    assert not torch.equal(out, dense)
+    # no extra modalities present -> unchanged
+    assert torch.equal(fusion(dense, {}), dense)
+
+
+def test_sum_fusion_resizes_mismatched_grid() -> None:
+    fusion = SumFusion(out_channels=6, in_channels={"lidar": 3})
+    out = fusion(torch.zeros(1, 6, 4, 5), {"lidar": torch.rand(1, 3, 8, 10)})
+    assert out.shape == (1, 6, 4, 5)
