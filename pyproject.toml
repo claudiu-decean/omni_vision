@@ -27,6 +27,8 @@ dev = [
 ]
 
 [tool.uv]
+# Supply-chain cooldown: ignore releases younger than 7 days.
+exclude-newer = "7 days"
 conflicts = [[{ extra = "cpu" }, { extra = "cu128" }]]
 # Security floors for transitive deps (pip-audit findings).
 constraint-dependencies = ["setuptools>=84.1"]
