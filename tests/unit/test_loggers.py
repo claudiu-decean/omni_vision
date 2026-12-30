@@ -39,7 +39,7 @@ def test_wandb_without_key_forces_offline(  # TC38
         logger: Any = build_logger(WANDB, tmp_path, "run")
     assert logger.kw["offline"] is True
     assert os.environ["WANDB_MODE"] == "offline"
-    assert "WANDB_API_KEY" in caplog.text
+    assert "runs offline" in caplog.text
 
 
 def test_wandb_with_key_is_online_and_logs_redacted_config(

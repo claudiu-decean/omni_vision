@@ -35,7 +35,8 @@ def _wandb(cfg: Mapping[str, Any], out_dir: Path, run_name: str) -> Logger:
     offline = cfg.get("mode", "online") != "online"
     if not offline and not os.environ.get("WANDB_API_KEY"):
         log.warning(
-            "WANDB_API_KEY is not set, so W&B runs offline in %s. Upload later with `wandb sync`.",
+            "no W&B login in the environment, so W&B runs offline in %s; "
+            "upload later with `wandb sync`",
             out_dir,
         )
         offline = True
