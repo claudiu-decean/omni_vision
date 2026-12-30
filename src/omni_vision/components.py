@@ -13,8 +13,10 @@ from typing import Any
 from torch import nn
 
 from omni_vision.core.registry import available, build
+from omni_vision.data.image_folder import ImageFolderDataset
 from omni_vision.data.nuscenes import NuScenesDataset
 from omni_vision.data.synthetic import SyntheticDataset
+from omni_vision.data.waymo import WaymoDataset
 from omni_vision.losses.weighting import FixedWeighting, UncertaintyWeighting
 from omni_vision.models.encoders import DummyLidarEncoder, TimmImageEncoder
 from omni_vision.models.fusion import SumFusion
@@ -27,6 +29,8 @@ from omni_vision.teachers.tiny import TinyViTTeacher
 BUILTINS: tuple[type, ...] = (
     SyntheticDataset,
     NuScenesDataset,
+    ImageFolderDataset,
+    WaymoDataset,
     FixedWeighting,
     UncertaintyWeighting,
     DummyLidarEncoder,
