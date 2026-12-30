@@ -1,0 +1,41 @@
+# --- common ---
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+.env
+.env.*
+!.env.example
+coverage/
+*.sarif
+sbom*.json
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# --- ML artifacts ---
+outputs/
+multirun/
+mlruns/
+mlflow.db
+wandb/
+lightning_logs/
+checkpoints/
+*.ckpt
+*.safetensors
+*.onnx
+*.mlpackage/
+data/
+!src/omni_vision/data/
+!configs/data/
+cache/
