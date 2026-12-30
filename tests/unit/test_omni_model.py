@@ -1,0 +1,116 @@
+from typing import Any
+
+import pytest
+import torch
+
+from omni_vision.core.errors import ConfigError, MissingModalityError
+from omni_vision.models.omni import OmniModel, build_model
+
+TEACHER_DIMS = {"t1": 32, "t2": 24}
+
+
+def _model_cfg(**extra_encoders: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "encoders": {
+            "image": {"name": "timm_image", "model_name": "convnext_atto", "pretrained": False},
+            **extra_encoders,
+        },
+        "fusion": {"name": "sum"},
+        "neck": {"name": "fpn_lite", "out_channels": 16},
+        "loss_weighting": "fixed",
+    }
+
+
+def _tasks_cfg(**over: Any) -> dict[str, Any]:
+    base = {"name": "distill_feature", "requires": ["image"], "hidden_dim": 8}
+    return {
+        "distill_t1": {**base, "teacher": "t1"},
+        "distill_t2": {**base, "teacher": "t2", **over},
+    }
+
+
+def _model(**extra: dict[str, Any]) -> OmniModel:
+    return build_model(_model_cfg(**extra), _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_omni_model_returns_output_per_task_with_shapes() -> None:  # TC8
+    model = _model()
+    out = model({"image": torch.rand(2, 3, 64, 96)})
+    assert set(out) == {"distill_t1", "distill_t2"}
+    assert out["distill_t1"]["summary"].shape == (2, 32)
+    assert out["distill_t1"]["dense"].shape == (2, 32, 4, 6)
+    assert out["distill_t2"]["dense"].shape == (2, 24, 4, 6)
+
+
+def test_missing_modality_error_names_task_and_modality() -> None:  # TC10
+    model = build_model(_model_cfg(), _tasks_cfg(requires=["image", "lidar"]), TEACHER_DIMS)
+    with pytest.raises(MissingModalityError) as exc:
+        model({"image": torch.rand(1, 3, 64, 64)})
+    assert exc.value.task == "distill_t2"
+    assert exc.value.modality == "lidar"
+    assert "distill_t2" in str(exc.value)
+    assert "lidar" in str(exc.value)
+
+
+def test_dummy_lidar_encoder_fused_forward_succeeds() -> None:  # TC11
+    model = _model(lidar={"name": "dummy_lidar", "in_channels": 5, "out_channels": 8})
+    image = torch.rand(2, 3, 64, 96)
+    lidar = torch.rand(2, 5, 32, 48)
+    with_lidar = model({"image": image, "lidar": lidar})
+    assert with_lidar["distill_t1"]["dense"].shape == (2, 32, 4, 6)
+    # lidar features change the fused dense map
+    model.eval()
+    a = model.features({"image": image})
+    b = model.features({"image": image, "lidar": lidar})
+    assert not torch.allclose(a.dense, b.dense)
+
+
+@pytest.mark.parametrize("hw", [(60, 96), (64, 100)])
+def test_non_divisible_input_raises_stride_error(hw: tuple[int, int]) -> None:  # TC13
+    model = _model()
+    with pytest.raises(ValueError, match="divisible by 32"):
+        model({"image": torch.rand(1, 3, *hw)})
+
+
+def test_model_ignores_meta_and_teacher_keys() -> None:
+    out = _model()(
+        {"image": torch.rand(1, 3, 64, 64), "meta": [{}], "teacher/t1/summary": torch.rand(1, 32)}
+    )
+    assert set(out) == {"distill_t1", "distill_t2"}
+
+
+def test_features_need_image() -> None:
+    with pytest.raises(MissingModalityError, match="image"):
+        _model().features({})
+
+
+def test_build_model_rejects_encoder_key_mismatch() -> None:
+    cfg = _model_cfg(depth={"name": "dummy_lidar"})
+    with pytest.raises(ConfigError, match=r"model\.encoders\.depth"):
+        build_model(cfg, _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_build_model_requires_image_encoder() -> None:
+    cfg = _model_cfg()
+    del cfg["encoders"]["image"]
+    with pytest.raises(ConfigError, match="image"):
+        build_model(cfg, _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_build_model_rejects_unknown_teacher_dim() -> None:
+    with pytest.raises(ConfigError, match="t2"):
+        build_model(_model_cfg(), _tasks_cfg(), {"t1": 32})
+
+
+def test_build_model_from_composed_config() -> None:
+    from omni_vision.config import compose
+
+    cfg = compose(
+        [
+            "model.encoders.image.model_name=convnext_atto",
+            "model.encoders.image.pretrained=false",
+            "model.neck.out_channels=16",
+        ]
+    )
+    model = build_model(cfg.model, cfg.tasks, {"dinov3": 768, "siglip2": 768})
+    assert set(model.tasks) == {"distill_dinov3", "distill_siglip2"}

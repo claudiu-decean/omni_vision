@@ -59,3 +59,23 @@ class TimmImageEncoder(ModalityEncoder):
 
     def forward(self, x: Tensor) -> list[Tensor]:
         return list(self.backbone(self.normalize(x)))
+
+
+@register("modality", "dummy_lidar")
+class DummyLidarEncoder(ModalityEncoder):
+    """Test double for a non-image modality: ``lidar`` [B, in_channels, h, w] -> one map.
+
+    It proves new modalities plug in through config alone (AC2.3); fusion resizes its
+    output to the stride-16 grid.
+    """
+
+    modality: ClassVar[str] = "lidar"
+
+    def __init__(self, in_channels: int = 4, out_channels: int = 16) -> None:
+        super().__init__()
+        self.out_channels = out_channels
+        self.net = nn.Sequential(nn.Conv2d(in_channels, out_channels, 3, padding=1), nn.GELU())
+
+    def forward(self, x: Tensor) -> Tensor:
+        out: Tensor = self.net(x)
+        return out
