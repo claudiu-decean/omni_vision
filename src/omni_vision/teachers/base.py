@@ -41,7 +41,7 @@ class TextTeacher(Protocol):
 
     def encode_text(self, prompts: Sequence[str]) -> Tensor:
         """``[P, D]`` text embeddings."""
-        ...
+        raise NotImplementedError
 
 
 class TeacherProvider:
