@@ -37,6 +37,7 @@
 | 2026-12-30 | Build T7 (#9) | green | Eval CLI, zero-shot and PCA. On a real 300-step student (SigLIP2 only, 480 val images, EMA weights): summary cosine 0.919, dense cosine 0.672. The two default val scenes are both at night: SigLIP2 labels 479 of 480 images "night", so day/night agreement says little on this split |
 | 2026-12-30 | Build T10.1, T10.2 (#12) | green | `make train-poc`, README, cloud GPU script and runbook (not run on NVIDIA hardware). TC59: the last CI build jobs took 115–159 s (limit 5 min) |
 | 2026-12-30 | Verify T10.3 (#12) | open | Rehearsal of TC26 **without DINOv3**: `make train-poc` on the M6 with real nuScenes-mini and SigLIP2, 1 epoch (122 steps, batch 16, `32-true`) in 208 s, 12.1 img/s, 5.2 GB. Train loss 1.52 → 0.53, val loss 0.49, no unsupported-operation errors or NaN weights. Eval and ONNX export then ran on its checkpoint (summary cosine 0.904, dense 0.622; ONNX abs 1.2e-5). TC26 still needs a run with both teachers. TC53: the ruleset requires `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, but not Semgrep, which AC10.2 expects |
+| 2026-12-30 | TC53 (AC10.2) | green | The `protect-main` ruleset now also requires the `semgrep` check, approved by @claudiu-decean. The job is skipped on Dependabot PRs, which GitHub counts as passing |
 
 ## Decisions
 - 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.
