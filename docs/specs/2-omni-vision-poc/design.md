@@ -266,3 +266,65 @@ T2 used stacked PRs, which needed retargets and rebases after each squash merge.
 - **`transformers` API drift for DINOv3 and SigLIP2.** Mitigation: minimum version pin, pinned model revisions, tiny-config unit tests, and the `network` test TC55 run locally before T10.
 - **MLflow's dependency tree** may bring new pip-audit or dependency-review findings. Mitigation: triage them in T6, and fall back to `mlflow-skinny` with a file store if the tree cannot be made clean.
 - **Export parity on CoreML fp16** may exceed 1e-2 for dense outputs. Mitigation: compare in fp32 compute precision first, and record the measured error.
+
+## Revision 3 (2026-12-30): corrections before T4–T10
+**Status:** Approved (2026-12-30, @claudiu-decean), with option A for D15. Revision 2 still holds except where a decision below replaces it. The evidence is a review of the code at 5c480fc and spikes in a throwaway copy (macOS, Apple M6, torch 2.16.0, Python 3.12).
+
+### What the spikes showed
+| Question | Result |
+|---|---|
+| Do the new dependencies resolve together? | Yes: transformers 5.27.1, mlflow 3.19.0, wandb 0.32.0, onnx 1.24.0, onnxscript 0.7.2, onnxruntime 1.32.0, coremltools 9.0. `pip-audit` reports nothing beyond the ignored Pillow CVE (#13). |
+| Does `torch.export` handle the student? | Yes, for `convnext_atto` and `convnext_tiny` at 448×256. |
+| ONNX parity (AC8.1, limit 1e-3) | Largest error 3.3e-6. |
+| CoreML fp32 parity | Largest error about 3e-6 (`convnext_atto`); below 1e-5 for `convnext_tiny`. |
+| CoreML fp16 parity (AC8.2, limit 1e-2 absolute) | **Not reliable.** `convnext_tiny` with random weights reaches 0.0107 on `CPU_ONLY` and 0.0075 on `ALL`. The error is about 1% of the output's largest value, so scaling the outputs by 10 gives 0.073. |
+| Do the HF model classes match the design? | DINOv3: yes (CLS, 4 registers, patches). SigLIP2: the checkpoint is `model_type: siglip`, and non-square input works with `interpolate_pos_encoding=True`. In transformers 5, `get_text_features` returns an output object, not a tensor. |
+
+coremltools 9.0 warns that it was tested only up to torch 2.7. A script that converted several models in one process also exited once without a traceback, after converting `convnext_tiny`; one conversion per process worked in all 7 runs. The cause is not known.
+
+### Decisions
+**D10. Teacher dimensions do not require teacher models.**
+Today `OmniLightningModule` builds every active teacher just to read `embed_dim`. Offline training (AC9.2), export and student loading would therefore download gated weights.
+Options: (a) add `embed_dim` to the teacher configs; (b) take the dimensions from the source at hand.
+Choice: **b**, because a hand-written value can disagree with the model. Online mode reads the built teachers, offline mode reads the cache manifest, and a checkpoint stores `teacher_dims` in `on_save_checkpoint`. `TeacherProvider` takes teacher names in offline mode, not modules.
+
+**D11. One student loader (`training/checkpoint.py`).**
+`load_student(ckpt_path, weights="auto"|"ema"|"raw") -> LoadedStudent(model, cfg, teacher_dims)` uses `weights_only=True`, sets `pretrained=false` so no backbone is downloaded, and never builds a teacher. `auto` prefers EMA weights when the checkpoint has them. Export (T8) and eval (T7) share it.
+
+**D12. EMA over the student only.**
+Options: (a) Lightning's `EMAWeightAveraging`; (b) a small callback over `module.model`.
+Choice: **b**. Lightning's callback copies the whole LightningModule, including both frozen ViT-B teachers. Ours keeps a shadow of the student, swaps it in for validation (so `best` is chosen on EMA weights) and saves it in the checkpoint for D11.
+
+**D13. Redaction covers every path to a tracker (extends D5).**
+`save_hyperparameters(cfg)` makes Lightning send the raw config to the logger at fit start. Use `save_hyperparameters(cfg, logger=False)` and log the redacted config ourselves. Redaction also strips `user:password@` from URL values, because `MLFLOW_TRACKING_URI` can carry credentials and no key pattern matches it. The config stored in the checkpoint is redacted the same way.
+Hydra's own `.hydra/` snapshot keeps `${oc.env:...}` references unresolved, but it does record literal command-line overrides. The README will say to pass secrets through the environment only.
+
+**D14. SigLIP2 text tower is opt-in.**
+The `siglip2` teacher takes `load_text: false` by default. Training needs only the vision tower, and unified memory on the 32 GB Mac is limited. Zero-shot eval sets it to `true`. `encode_text` lower-cases prompts, pads to 64 tokens and reads the text model's pooled output.
+
+**D15. CoreML precision and tolerance (changes AC8.2; option A approved).**
+| Option | Result |
+|---|---|
+| **A (chosen)** | Keep fp16 as the default, since it suits the Neural Engine. Its limit becomes **relative**: max abs error ≤ 2% of the output's max abs value. `precision=fp32` is also available and keeps the absolute 1e-2 limit. |
+| B | Export fp32 by default and keep the absolute 1e-2 limit. Exact, but not suited to the Neural Engine. |
+| C | Leave AC8.2 as is. The check would probably fail on trained weights. |
+
+The converter runs in its own process per export, which the CLI already does.
+
+**D16. Dependency details (replaces the Revision 2 pins).**
+- `transformers>=5,<6`: the spike ran on 5.27, and its text API differs from 4.x.
+- `coremltools` gets the marker `sys_platform == 'darwin'`, so Linux CI does not install it.
+- The Makefile's `RUN` and `setup` both pass `--extra export`, so every target uses the same environment.
+
+### Prerequisites only the owner can provide
+| Needed | For | State on 2026-12-30 |
+|---|---|---|
+| DINOv3 access on Hugging Face, plus `HF_TOKEN` | TC55, TC26, #12 | No token on this Mac. The repo is gated with **manual** approval, so the wait is outside our control. |
+| nuScenes-mini download (registration required) | TC26, #12 | Not found under `data/nuscenes`. |
+| A Pillow release that fixes CVE-2026-137940 | #13 | Blocked: 13.0.0 is still the latest release. |
+
+T4–T9 can merge without any of these, because their CI tests use tiny random models and fake data.
+
+### Risks added
+- **Cache size.** Two teachers at fp16 take about 1.4 MB per image: roughly 3 GB for nuScenes-mini, but about 280 GB for trainval. T9 prints an estimate before it writes.
+- **coremltools lags torch.** If a torch bump breaks conversion, CoreML export fails while ONNX keeps working. TC46 catches it, but only when run on a Mac.

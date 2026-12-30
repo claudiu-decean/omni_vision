@@ -51,7 +51,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC43 | AC7.2 | integration | test_eval_zero_shot_agreement_from_prompt_yaml | tests/integration/test_eval_cli.py | planned |
 | TC44 | AC7.3 | integration | test_eval_writes_n_pca_images | tests/integration/test_eval_cli.py | planned |
 | TC45 | AC8.1 | integration | test_onnx_export_opset17_parity_1e3 | tests/integration/test_export.py | planned |
-| TC46 | AC8.2 | integration | test_coreml_export_parity_1e2 (skipif not darwin) | tests/integration/test_export.py | planned |
+| TC46 | AC8.2 | integration | test_coreml_export_parity_fp16_relative_and_fp32_absolute (skipif not darwin) | tests/integration/test_export.py | planned |
 | TC47 | AC8.2 | unit | test_coreml_on_non_darwin_raises | tests/unit/test_export.py | planned |
 | TC48 | AC8.3 | integration | test_exported_graph_excludes_teachers | tests/integration/test_export.py | planned |
 | TC49 | AC9.1 | integration | test_cache_writes_fp16_shards_and_manifest | tests/integration/test_teacher_cache.py | planned |
@@ -66,6 +66,9 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | planned |
 | TC59 | NFR-perf-CI | CI | test job duration < 5 min (`pytest --durations`, CI timing) | .github/workflows/ci.yml | planned |
 | TC60 | NFR-observability | unit | test_non_finite_loss_stops_run_naming_task | tests/unit/test_lightning_module.py | planned |
+| TC61 | AC10.3 | unit | test_teacher_revisions_are_commit_hashes | tests/integration/test_config_compose.py | planned |
+| TC62 | AC8.3 | unit | test_load_student_builds_no_teacher_and_downloads_nothing | tests/unit/test_checkpoint.py | planned |
+| TC63 | AC6.4 | unit | test_ema_tracks_student_only_and_round_trips_through_checkpoint | tests/unit/test_ema.py | planned |
 
 ## Fixtures and test data
 - `tiny_teacher` fixtures (registered as `tiny_vit`): random ViT-like modules (dim 32, patch 16) with the `Teacher` interface. One variant has a text tower for zero-shot tests.

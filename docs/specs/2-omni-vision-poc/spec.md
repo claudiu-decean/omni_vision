@@ -94,7 +94,7 @@ As a deployment engineer, I want to export the student for NVIDIA and Apple runt
 
 **Acceptance criteria**
 - AC8.1: Given a checkpoint, when `omni_vision.cli.export format=onnx` runs, then an ONNX file (opset ≥ 17) is written. Its outputs match PyTorch within an absolute tolerance of 1e-3 when run under onnxruntime on the same input.
-- AC8.2: Given macOS and `format=coreml`, when export runs, then an `.mlpackage` is written whose outputs match PyTorch within an absolute tolerance of 1e-2 (fp16). On other platforms the command fails with a clear message.
+- AC8.2: Given macOS and `format=coreml`, when export runs, then an `.mlpackage` is written whose outputs match PyTorch: for fp16 (the default), the largest absolute error is at most 2% of that output's largest absolute value; for `precision=fp32`, within an absolute tolerance of 1e-2. On other platforms the command fails with a clear message.
 - AC8.3: The exported graph contains only the student, neck and heads. The teachers are excluded.
 
 ### S9: Offline teacher-feature cache

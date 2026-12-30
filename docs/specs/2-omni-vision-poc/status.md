@@ -1,12 +1,12 @@
 # Status: 0001 omni-vision PoC
 
 - **Track:** Greenfield → Full (epic + sub-issues)
-- **Current phase:** PR review done; waiting for human merge of #14 (sub-issue #3 / T1)
+- **Current phase:** T1–T3 merged; plan revision 3 approved; building T4 (#6)
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/2
 - **Branch:** one per sub-issue, `feat/<n>-<slug>`
-- **PR:** #14 (T1) https://github.com/claudiu-decean/omni_vision/pull/14
+- **PRs merged:** #14 (T1), #19–#21 (T2), #22 (plan rev 2), #23 (T3)
 
 ## Gate log
 | Date | Phase | Result | Evidence |
@@ -24,6 +24,8 @@
 | 2026-12-30 | Plan rev 2 (T3–T10) | proposed | design.md "Revision 2" (D1–D9, new dependencies); tasks.md T3–T10 with test-case IDs; TC60 added; TC52 green. Awaiting approval |
 | 2026-12-30 | Plan rev 2 approval | approved by @claudiu-decean | in-session approval of design Revision 2 and the new dependencies (transformers, mlflow, wandb extra, export extra); #22 merged |
 | 2026-12-30 | Build T3 (#5) | green | `make lint typecheck test build`: 136 passed, coverage 99%; Semgrep clean. TC27 on the M6 MPS: 5 steps at 16-mixed, no ops fell back to CPU (tiny student and teachers) |
+| 2026-12-30 | Plan rev 3 (T4–T10) | proposed | design.md "Revision 3" (D10–D16) from a code review and spikes: dependencies resolve and audit clean, ONNX parity 3.3e-6, CoreML fp16 misses the absolute 1e-2 limit. TC61–TC63 added |
+| 2026-12-30 | Plan rev 3 approval | approved by @claudiu-decean | in-session approval of D10–D16 and the AC8.2 change (fp16: 2% relative; fp32: 1e-2 absolute) |
 
 ## Decisions
 - 2026-12-30: Public repo `claudiu-decean/omni_vision`. The `main` ruleset requires a PR, linear history and the checks `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, with **0 required approvals** because the owner is the only maintainer (user's choice).
