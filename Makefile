@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test build audit run train cache-teachers export clean
+.PHONY: help setup lint format typecheck test build audit run train cache-teachers eval export clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-15s %s\n",$$1,$$2}'
@@ -49,6 +49,9 @@ train: ## Train; pass Hydra overrides via ARGS, e.g. make train ARGS="experiment
 
 cache-teachers: ## Precompute teacher features, e.g. ARGS="experiment=poc_distill teacher_provider.cache_dir=cache/mini"
 	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.cache_teachers $(ARGS)
+
+eval: ## Compare a checkpoint with its teachers, e.g. make eval ARGS="ckpt=path/to/best.ckpt"
+	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.eval $(ARGS)
 
 export: ## Export a checkpoint, e.g. make export ARGS="ckpt=path/to/last.ckpt format=onnx"
 	$(RUN) python -m omni_vision.cli.export $(ARGS)

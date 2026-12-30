@@ -28,6 +28,7 @@ CI runs the same targets (`.github/workflows/ci.yml`).
 - Tracking: `logger=mlflow` (default), `wandb` (extra) or `none`. Send a config to a tracker or checkpoint only through `utils.redact.redact`.
 - Checkpoints: `<run dir>/checkpoints/{best,last}.ckpt`; resume with `ckpt_path=<path>`.
 - Teacher cache: `make cache-teachers ARGS="<training overrides> teacher_provider.cache_dir=cache/<name>"`, then train with `teacher_provider.mode=offline data.augment=false`. If you change the un-augmented transform's pixels, change `EVAL_TRANSFORM` too.
+- Eval: `make eval ARGS="ckpt=<path>"` (config `configs/eval.yaml`, prompts in `configs/eval/`). Read `teacher_labels` in `eval.json` before trusting a zero-shot agreement score.
 - Export: `make export ARGS="ckpt=<path> format=onnx|coreml"` (config `configs/export.yaml`; CoreML needs macOS). Load a trained student with `training.checkpoint.load_student`; it never builds a teacher.
 - **Always run through make, or `uv run --extra <variant> ...`.** A bare `uv run` re-syncs without the extra and swaps torch for PyPI's default CUDA build on Linux. `make test` asserts the build first (`scripts/check_torch.py`). Use `UV_NO_SYNC=1 uv run ...` after `make setup` if you prefer.
 - Config checks Hydra can't express live in `omni_vision.config.validate()`. Only teachers referenced by a task are loaded (`active_teachers`).

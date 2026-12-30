@@ -34,6 +34,7 @@
 | 2026-12-30 | Fix: MPS precision | green | AC4.1 changed to `32-true` on MPS, approved by @claudiu-decean (design D17). The earlier 16-bit MPS runs in this log (T3, T4) checked only that training ran, not that weights stayed finite; TC27 now checks that |
 | 2026-12-30 | Build T6.3, T6.4 (#8) | green | Student EMA, PCA images and the loss guard. A 300-step run on real nuScenes images with SigLIP2 wrote PCA images and both checkpoints. The MPS smoke test passed in 12 of 12 fresh processes; #8 complete |
 | 2026-12-30 | Build T9 (#11) | green | Teacher cache. Real nuScenes-mini with SigLIP2 on the M6: 2424 images cached in 96 s (1.6 GB); training at batch 16 rose from 12.1 to 16.4 img/s. Offline and online losses agree within 1e-3 in TC50 |
+| 2026-12-30 | Build T7 (#9) | green | Eval CLI, zero-shot and PCA. On a real 300-step student (SigLIP2 only, 480 val images, EMA weights): summary cosine 0.919, dense cosine 0.672. The two default val scenes are both at night: SigLIP2 labels 479 of 480 images "night", so day/night agreement says little on this split |
 
 ## Decisions
 - 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.

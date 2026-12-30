@@ -1,0 +1,13 @@
+# Zero-shot prompt sets: set -> label -> prompts. A label's prompts are averaged.
+teacher: siglip2  # its text tower encodes the prompts; a task must distill this teacher
+sets:
+  time_of_day:
+    day: [a photo of a street during the day, a dashcam photo in daylight]
+    night: [a photo of a street at night, a dashcam photo in the dark]
+  weather:
+    clear: [a photo of a street in clear weather, a photo of a dry road]
+    rain: [a photo of a street in the rain, a photo of a wet road]
+  road:
+    intersection: [a photo of a road intersection, a photo of a crossroads with traffic lights]
+    highway: [a photo of a highway, a photo of a multi-lane motorway]
+    parking lot: [a photo of a parking lot, a photo of parked cars in a car park]

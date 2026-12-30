@@ -33,9 +33,11 @@ class SigLIP2Teacher(Teacher):
 
         self.text: Any = None
         self.tokenizer: Any = None
+        self.logit_scale = 1.0  # the model's own temperature, read with the text tower
         if load_text:
             full = load_hf(SiglipModel, model_id, revision, dtype=torch.float32)
             self.vision, self.text = full.vision_model, full.text_model
+            self.logit_scale = float(full.logit_scale.detach().exp())
             self.tokenizer = load_hf(AutoTokenizer, model_id, revision)
         else:
             self.vision = load_hf(SiglipVisionModel, model_id, revision, dtype=torch.float32)

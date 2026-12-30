@@ -1,0 +1,22 @@
+# Evaluate a checkpoint: python -m omni_vision.cli.eval ckpt=<path>
+# Quote paths that contain '='. Data and teachers come from the checkpoint's own config;
+# override data with e.g. "+data.root=/other/path".
+defaults:
+  - trainer: auto  # only the accelerator is used
+  - logger: mlflow
+  - eval@prompts: prompts_driving  # `eval@prompts=null` skips zero-shot
+  - _self_
+
+ckpt: ???
+weights: auto     # auto (EMA if the checkpoint has it) | ema | raw
+pca_samples: 8    # validation images to draw; 0 writes none
+run_name: eval
+out_dir: outputs/eval
+data: {}
+
+hydra:
+  output_subdir: null
+  job:
+    chdir: false
+  run:
+    dir: ${out_dir}
