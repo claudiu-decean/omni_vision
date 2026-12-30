@@ -8,6 +8,7 @@ from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.registry import REGISTRY
 from omni_vision.models.omni import OmniModel, build_model
 from omni_vision.tasks.base import Task
+from tests.doubles import MeanTask
 
 TEACHER_DIMS = {"t1": 32, "t2": 24}
 
@@ -208,13 +209,46 @@ class NoTargetTask(Task):
         super().__init__(task_name, ("image",))
 
 
-@pytest.mark.parametrize(("cls", "attribute"), [(BareTask, "requires"), (NoTargetTask, "targets")])
+class NoLossTask(NoTargetTask):
+    def targets(self, batch: Any, teachers: Any) -> None: ...
+
+    def forward(self, f: Any) -> Any: ...
+
+
+@pytest.mark.parametrize(
+    ("cls", "attribute"),
+    [
+        (BareTask, "requires"),
+        (NoTargetTask, "forward"),
+        (NoLossTask, "loss"),
+    ],
+)
 def test_task_contract_violation_names_config_path(  # TC16
     monkeypatch: pytest.MonkeyPatch, cls: type[nn.Module], attribute: str
 ) -> None:
     monkeypatch.setitem(REGISTRY._items["task"], "custom", cls)
     with pytest.raises(ConfigError, match=rf"tasks\.boxes.*custom.*{attribute}"):
         build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+
+
+def test_task_requires_must_be_a_list() -> None:
+    with pytest.raises(ConfigError, match=r"tasks\.distill_t2\.requires must be a list"):
+        build_model(_model_cfg(), _tasks_cfg(requires="image"), TEACHER_DIMS)
+
+
+def test_task_without_teacher_must_define_targets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(MeanTask, "targets", Task.targets)
+    monkeypatch.setitem(REGISTRY._items["task"], "custom", MeanTask)
+    with pytest.raises(ConfigError, match=r"tasks\.boxes.*custom.*targets"):
+        build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+
+
+def test_forward_runs_and_checks_only_the_named_tasks() -> None:
+    model = build_model(_model_cfg(), _tasks_cfg(requires=["image", "lidar"]), TEACHER_DIMS)
+    image = {"image": torch.rand(1, 3, 64, 64)}
+    assert set(model(image, tasks=["distill_t1"])) == {"distill_t1"}
+    with pytest.raises(MissingModalityError, match="distill_t2"):
+        model(image, tasks=["distill_t2"])
 
 
 def test_missing_modality_error_does_not_list_labels_as_modalities() -> None:

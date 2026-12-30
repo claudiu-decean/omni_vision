@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, cast
 
 from omegaconf import DictConfig, OmegaConf
@@ -55,14 +55,18 @@ class OmniModel(nn.Module):
             f.dense = self.fusion(f.dense, extra)
         return f
 
-    def forward(self, inputs: Mapping[str, Tensor]) -> ModelOutput:
+    def forward(
+        self, inputs: Mapping[str, Tensor], tasks: Collection[str] | None = None
+    ) -> ModelOutput:
+        """Run the heads named in ``tasks`` (default: all); only their modalities are needed."""
+        heads = {n: t for n, t in self.tasks.items() if tasks is None or n in tasks}
         present = _present(inputs)
-        for name, task in self.tasks.items():
+        for name, task in heads.items():
             for modality in cast(Task, task).requires:
                 if modality not in inputs:
                     raise MissingModalityError(name, modality, present)
         f = self.features(inputs)
-        return {name: task(f) for name, task in self.tasks.items()}
+        return {name: task(f) for name, task in heads.items()}
 
 
 def _plain(cfg: Any) -> Any:
@@ -119,9 +123,10 @@ def build_model(
             extra["teacher_dim"] = teacher_dims[tcfg["teacher"]]
         task = build("task", tcfg, path=f"tasks.{key}", **extra)
         check_contract(task, TASK, path=f"tasks.{key}", name=tcfg["name"])
-        if task.teacher is None and getattr(type(task), "targets", None) is Task.targets:
-            raise ConfigError(
-                f"tasks.{key}: '{tcfg['name']}' has no teacher, so it must define targets()"
-            )
+        for method in ("forward", "loss", "metrics", "targets"):
+            inherited = getattr(type(task), method) is getattr(Task, method)
+            if inherited and not (method == "targets" and task.teacher):
+                why = " because it has no teacher" if method == "targets" else ""
+                raise ConfigError(f"tasks.{key}: '{tcfg['name']}' must define {method}(){why}")
         tasks[key] = task
     return OmniModel(nn.ModuleDict(encoders), neck, fusion, nn.ModuleDict(tasks))

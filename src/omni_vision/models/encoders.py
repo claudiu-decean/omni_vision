@@ -38,17 +38,15 @@ class TimmImageEncoder(ModalityEncoder):
         self,
         model_name: str = "convnext_tiny.fb_in22k",
         pretrained: bool = True,
-        drop_path_rate: float = 0.0,
+        drop_path_rate: float | None = 0.0,
     ) -> None:
         super().__init__()
-        # Not every backbone accepts drop_path_rate, so it is passed only when it is used.
-        drop_path: dict[str, Any] = {"drop_path_rate": drop_path_rate} if drop_path_rate else {}
         self.backbone = timm.create_model(
             model_name,
             pretrained=pretrained,
             features_only=True,
             out_indices=(-4, -3, -2, -1),  # strides 4-32; some backbones also have a stride 2
-            **drop_path,
+            drop_path_rate=drop_path_rate,  # null: not passed, for backbones that reject it
         )
         # Some backbones, such as swin, return [B, H, W, C].
         self.channels_last = bool(getattr(self.backbone, "output_fmt", "NCHW") == "NHWC")

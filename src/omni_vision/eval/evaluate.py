@@ -50,8 +50,7 @@ def evaluate(
         image = batch[IMAGE].to(device)
         inputs = {IMAGE: image}
         # Other tasks may need inputs that are not prepared here, so only these heads run.
-        targets, features = provider(inputs), model.features(inputs)
-        outputs = {name: task(features) for name, task in tasks.items()}
+        targets, outputs = provider(inputs), model(inputs, tasks=tasks)
         for name, task in tasks.items():
             teacher = str(task.teacher)
             for metric, value in task.metrics(outputs[name], targets[teacher]).items():

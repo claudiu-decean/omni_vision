@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 import torch
+from timm.layers.drop import DropPath
 
 from omni_vision.core.registry import build
 from omni_vision.models.encoders import TimmImageEncoder
@@ -61,5 +62,20 @@ def test_backbone_without_a_pyramid_reports_its_real_strides() -> None:
     assert enc.strides == [16, 16, 16, 16]  # so the contract rejects it
 
 
-def test_backbone_without_drop_path_support_builds() -> None:
-    assert TimmImageEncoder(model_name="densenet121", pretrained=False).strides == [4, 8, 16, 32]
+def test_backbone_without_drop_path_support_builds_with_null() -> None:
+    enc = TimmImageEncoder(model_name="densenet121", pretrained=False, drop_path_rate=None)
+    assert enc.strides == [4, 8, 16, 32]
+
+
+@pytest.mark.parametrize(
+    ("name", "rate", "expected"),
+    [
+        ("convnext_atto", 0.1, 0.1),
+        ("convnext_atto", 0.0, 0.0),
+        ("swin_tiny_patch4_window7_224", 0.0, 0.0),  # timm's own default is 0.1
+    ],
+)
+def test_configured_drop_path_rate_is_applied(name: str, rate: float, expected: float) -> None:
+    enc = TimmImageEncoder(model_name=name, pretrained=False, drop_path_rate=rate)
+    rates = [float(m.drop_prob) for m in enc.modules() if isinstance(m, DropPath)]
+    assert max(rates, default=0.0) == pytest.approx(expected)

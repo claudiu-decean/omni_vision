@@ -12,7 +12,7 @@ from omni_vision.cli.eval import run_eval
 from omni_vision.cli.train import train
 from omni_vision.components import build
 from omni_vision.config import compose
-from omni_vision.core.errors import ConfigError
+from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.registry import REGISTRY
 from omni_vision.eval.zero_shot import Prediction, ZeroShot, summarize
 from omni_vision.training.checkpoint import load_student
@@ -140,3 +140,14 @@ def test_eval_without_any_teacher_is_rejected(
     )
     with pytest.raises(ConfigError, match="no task with a teacher"):
         run_eval(_cfg(ckpt, tmp_path / "eval", "~eval@prompts"))
+
+
+def test_eval_rejects_a_teacher_task_whose_modality_is_missing(
+    tiny_ckpt: Path, tmp_path: Path
+) -> None:
+    ckpt = torch.load(tiny_ckpt, weights_only=True)
+    ckpt["hyper_parameters"]["tasks"]["distill_dinov3"]["requires"] = ["image", "lidar"]
+    path = tmp_path / "needs_lidar.ckpt"
+    torch.save(ckpt, path)
+    with pytest.raises(MissingModalityError, match="distill_dinov3"):
+        run_eval(_cfg(path, tmp_path / "eval"))
