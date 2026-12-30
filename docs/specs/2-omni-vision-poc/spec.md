@@ -56,7 +56,7 @@ As an ML engineer, I want to distill DINOv3 and SigLIP2 into ConvNeXt-Tiny, so t
 As an ML engineer, I want the same command to train on CUDA, MPS or CPU by choosing a trainer config, so that I can prototype on a Mac and scale on NVIDIA.
 
 **Acceptance criteria**
-- AC4.1: Given `trainer=cpu|mps|cuda`, when training starts, then Lightning uses that accelerator with the configured precision: `32`, `16-mixed` and `bf16-mixed` respectively.
+- AC4.1: Given `trainer=cpu|mps|cuda`, when training starts, then Lightning uses that accelerator with the configured precision: `32-true`, `32-true` and `bf16-mixed` respectively.
 - AC4.2: Given `trainer=mps` on a machine without MPS, or `trainer=cuda` without CUDA, when training starts, then it fails fast with a clear message naming the missing accelerator. It does not silently fall back.
 - AC4.3: Given `trainer=auto`, when training starts, then it picks CUDA, then MPS, then CPU, in that order, and logs the choice.
 - AC4.4: Given an Apple-silicon Mac, when `make train-poc` runs on nuScenes-mini, then it completes at least one epoch with no unsupported-operation errors.

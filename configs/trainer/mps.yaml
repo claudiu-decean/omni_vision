@@ -4,7 +4,7 @@
 accelerator: mps
 devices: 1
 strategy: auto
-precision: 16-mixed
+precision: 32-true  # mixed precision corrupts training on MPS with torch 2.16, and is slower
 max_epochs: 20
 log_every_n_steps: 20
 gradient_clip_val: 1.0

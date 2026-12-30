@@ -217,7 +217,7 @@ Choice: **b**. T3 (device layer) and T6 (tracking) would otherwise edit the same
 
 **D2. Device layer (`utils/device.py`).**
 `resolve_device(trainer_cfg) -> DeviceChoice(accelerator, precision, env, batch_size)` runs **before** the model is built (AC4.2):
-- `cpu` gives `32-true`; `mps` gives `16-mixed`; `cuda` gives `bf16-mixed` (AC4.1).
+- `cpu` gives `32-true`; `mps` gives `32-true` (was `16-mixed`; see D17); `cuda` gives `bf16-mixed` (AC4.1).
 - `auto` picks CUDA, then MPS, then CPU with `torch.cuda.is_available()` and `torch.backends.mps.is_available()`, and logs the choice (AC4.3).
 - An explicit `mps` or `cuda` that is unavailable raises `AcceleratorUnavailableError`, naming the accelerator and suggesting `trainer=cpu`. It never falls back (AC4.2).
 - `env` (for example `PYTORCH_ENABLE_MPS_FALLBACK=1` from `trainer/mps.yaml`, a spec constraint) is applied to `os.environ` before the trainer starts, and logged. **As built (T3):** torch reads `PYTORCH_ENABLE_MPS_FALLBACK` once, when it loads its MPS kernels, so setting it from config has no effect in the same process. `apply_env` therefore warns with the `export` command when it was not set at startup, and `make train` exports it. The PyTorch guidance treats the fallback as a development aid, so the MPS smoke test (TC27) also records which ops fell back. If none do, a later change can turn the default off.
@@ -310,6 +310,22 @@ The `siglip2` teacher takes `load_text: false` by default. Training needs only t
 | C | Leave AC8.2 as is. The check would probably fail on trained weights. |
 
 The converter runs in its own process per export, which the CLI already does.
+
+**D17. Full precision on MPS (changes AC4.1; approved 2026-12-30).**
+With torch 2.16.0 on macOS 27.2.1 (M6), training under autocast on MPS randomly corrupts Adam's state: `exp_avg_sq`, a sum of squares, turns negative, and weights then become NaN although every gradient is finite. Each row is 16 fresh processes of 12 steps with the tiny config:
+
+| Setup | Runs without NaN |
+|---|---|
+| `16-mixed` | 4 |
+| `16-mixed`, `torch.mps.synchronize()` after backward / before the step | 4 / 4 |
+| `16-mixed`, autocast cache off | 7 |
+| `16-mixed`, AdamW written with plain arithmetic | 7 |
+| `16-mixed`, fused AdamW | 10 |
+| `16-mixed`, SGD | 16 |
+| `bf16-mixed` | 7 |
+| `32-true` | 16 (and 16 with fused AdamW) |
+
+Updating one tensor at a time (`foreach=False`) did not help either: 12 of 25 runs failed. On the real student with SigLIP2 at batch 16, `32-true` ran at 12.1 img/s with 6.4 GB, and `16-mixed` at 8.3 img/s with 5.1 GB. So `32-true` is the default, and choosing mixed precision on MPS logs a warning. Re-test after a torch upgrade.
 
 **D16. Dependency details (replaces the Revision 2 pins).**
 - `transformers>=5,<6`: the spike ran on 5.27, and its text API differs from 4.x.

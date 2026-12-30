@@ -34,7 +34,7 @@ def _trainer(name: str, *overrides: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize(
     ("name", "lightning_accel", "precision"),
-    [("cpu", "cpu", "32-true"), ("mps", "mps", "16-mixed"), ("cuda", "gpu", "bf16-mixed")],
+    [("cpu", "cpu", "32-true"), ("mps", "mps", "32-true"), ("cuda", "gpu", "bf16-mixed")],
 )
 def test_trainer_cfg_maps_accelerator_and_precision(
     machine: Any, name: str, lightning_accel: str, precision: str
@@ -52,6 +52,19 @@ def test_trainer_cfg_maps_accelerator_and_precision(
 def test_explicit_precision_override_is_kept(machine: Any) -> None:
     machine(cuda=True, mps=False)
     assert resolve_device(_trainer("cuda", "trainer.precision=16-mixed")).precision == "16-mixed"
+
+
+def test_mixed_precision_on_mps_warns(machine: Any, caplog: pytest.LogCaptureFixture) -> None:
+    machine(cuda=False, mps=True)
+    for precision in ("16-mixed", "bf16-mixed"):
+        caplog.clear()
+        choice = resolve_device(_trainer("mps", f"trainer.precision={precision}"))
+        assert choice.precision == precision  # still the user's choice
+        assert "NaN" in caplog.text
+        assert "32-true" in caplog.text
+    caplog.clear()
+    resolve_device(_trainer("mps"))
+    assert "NaN" not in caplog.text
 
 
 def test_mps_trainer_sets_mps_fallback_env(machine: Any) -> None:  # TC23
@@ -103,7 +116,7 @@ def test_unavailable_accelerator_fails_before_model_is_built(
     ("cuda", "mps", "picked", "precision", "batch"),
     [
         (True, True, "cuda", "bf16-mixed", 64),
-        (False, True, "mps", "16-mixed", 16),
+        (False, True, "mps", "32-true", 16),
         (False, False, "cpu", "32-true", 8),
     ],
 )

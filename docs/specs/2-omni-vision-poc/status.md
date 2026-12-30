@@ -31,6 +31,7 @@
 | 2026-12-30 | Build T5.3 (#7) | green | `image_folder` dataset and `waymo` stub; #7 complete |
 | 2026-12-30 | Build T8 (#10) | green | 158 tests passed, coverage 99%. CLI on a real-size `convnext_tiny` student trained for 5 steps with SigLIP2: ONNX abs 2.9e-6; CoreML fp16 rel 0.97% (limit 2%); CoreML fp32 abs 9.2e-6 |
 | 2026-12-30 | Build T6.1, T6.2 (#8) | green | MLflow and W&B loggers, redaction, best and last checkpoints, resume. Real CLI runs passed with MLflow (SQLite) and with W&B 0.32 offline. TC37 waits for the PCA image (T6.4) |
+| 2026-12-30 | Fix: MPS precision | green | AC4.1 changed to `32-true` on MPS, approved by @claudiu-decean (design D17). The earlier 16-bit MPS runs in this log (T3, T4) checked only that training ran, not that weights stayed finite; TC27 now checks that |
 
 ## Decisions
 - 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.
