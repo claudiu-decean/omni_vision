@@ -27,6 +27,7 @@ from omni_vision.core.types import (
     LABELS_3D,
     META,
 )
+from omni_vision.data.nuscenes_multiview import check_history
 
 FRAME_SECONDS = 0.5
 CAMERA_HEIGHT = 1.5
@@ -57,13 +58,11 @@ class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
             raise ValueError(f"split must be 'train' or 'val', got {split!r}")
         if cameras < 3:
             raise ConfigError(f"data.cameras must be at least 3 to see all around, got {cameras}")
-        if any(offset >= 0 for offset in history):
-            raise ConfigError(f"data.history must list negative offsets, got {list(history)}")
         if not 1 <= num_classes <= len(DETECTION_CLASSES):
             raise ConfigError(f"data.num_classes must be 1-{len(DETECTION_CLASSES)}")
         self.split, self.seed, self.n = split, seed, num_train if split == "train" else num_val
         self.h, self.w = int(image_size[0]), int(image_size[1])
-        self.history = sorted(int(offset) for offset in history)
+        self.history = check_history(history)
         self.num_classes, self.max_boxes, self.max_distance = num_classes, max_boxes, max_distance
         self.colors = torch.rand(
             len(DETECTION_CLASSES), 3, generator=torch.Generator().manual_seed(1)
