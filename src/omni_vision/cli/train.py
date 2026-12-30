@@ -19,6 +19,7 @@ from omegaconf import DictConfig, OmegaConf, open_dict
 
 from omni_vision.config import CONFIG_DIR, validate
 from omni_vision.data.datamodule import OmniDataModule
+from omni_vision.training.callbacks import build_callbacks
 from omni_vision.training.loggers import build_logger, log_run_info
 from omni_vision.training.module import OmniLightningModule
 from omni_vision.training.trainer import build_trainer
@@ -49,7 +50,8 @@ def train(
     plain, device = resolve_run_config(cfg)  # fails fast, before any model is built (AC4.2)
     apply_env(device.env)
     logger = build_logger(plain["logger"], out_dir, run_name=str(plain["run_name"]))
-    trainer = build_trainer(plain["trainer"], logger, out_dir, device, callbacks)
+    all_callbacks = [*build_callbacks(plain, out_dir), *callbacks]
+    trainer = build_trainer(plain["trainer"], logger, out_dir, device, all_callbacks)
     pl.seed_everything(int(plain["seed"]), workers=True, verbose=False)
     module = OmniLightningModule(plain)
     maybe_compile(module.model, enabled=device.compile)

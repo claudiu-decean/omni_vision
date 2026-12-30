@@ -86,6 +86,12 @@ class OmniLightningModule(pl.LightningModule):
 
     def training_step(self, batch: Batch, batch_idx: int) -> Tensor:
         total, logs = self.compute_losses(batch, "train")
+        if not torch.isfinite(total):
+            bad = sorted(k for k, v in logs.items() if not torch.isfinite(v))
+            raise FloatingPointError(
+                f"training loss is not finite at step {self.global_step}: {', '.join(bad)}. "
+                "Try a lower optim.lr or trainer.precision=32-true; the last checkpoint is intact."
+            )
         bs = int(batch[IMAGE].shape[0])
         self.log_dict(logs, batch_size=bs)
         self.log("lr", float(self.trainer.optimizers[0].param_groups[-1]["lr"]), batch_size=bs)
