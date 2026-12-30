@@ -14,6 +14,29 @@ from torchvision.transforms import v2
 EVAL_TRANSFORM = "resize-cover-center-crop-v1"
 
 
+def _cover_size(image_hw: tuple[int, int], size: tuple[int, int]) -> tuple[int, int]:
+    """Smallest size of the image, at its own aspect ratio, that covers ``size``."""
+    (ih, iw), (h, w) = image_hw, size
+    scale = max(h / ih, w / iw)
+    return max(h, math.ceil(ih * scale)), max(w, math.ceil(iw * scale))
+
+
+def eval_image_matrix(image_hw: tuple[int, int], size: tuple[int, int]) -> Tensor:
+    """``[4, 4]`` float64 matrix from full-size to transformed pixels, without augmentation.
+
+    It applies to ``(u * depth, v * depth, depth, 1)``. Pixel centers have integer coordinates,
+    so ``grid_sample(align_corners=False)`` needs ``(u + 0.5) / W * 2 - 1``.
+    """
+    (ih, iw), (h, w) = image_hw, size
+    rh, rw = _cover_size(image_hw, size)
+    sx, sy = rw / iw, rh / ih
+    top, left = round((rh - h) / 2.0), round((rw - w) / 2.0)  # as torchvision's CenterCrop
+    out = torch.eye(4, dtype=torch.float64)
+    out[0, 0], out[1, 1] = sx, sy
+    out[0, 2], out[1, 2] = (sx - 1) / 2 - left, (sy - 1) / 2 - top
+    return out
+
+
 class ResizeCover(torch.nn.Module):
     """Resize so the image covers ``(h, w)``, keeping its aspect ratio."""
 
@@ -22,9 +45,7 @@ class ResizeCover(torch.nn.Module):
         self.size = size
 
     def forward(self, img: Image.Image) -> Image.Image:
-        h, w = self.size
-        scale = max(h / img.height, w / img.width)
-        new = [max(h, math.ceil(img.height * scale)), max(w, math.ceil(img.width * scale))]
+        new = list(_cover_size((img.height, img.width), self.size))
         out: Image.Image = v2.functional.resize(img, new, antialias=True)
         return out
 

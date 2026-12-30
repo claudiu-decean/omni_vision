@@ -16,6 +16,8 @@
 | 2026-12-30 | Issue | created | epic #36, sub-issues #37–#47; plan merged in #48 |
 | 2026-12-30 | Build T1 (#37) | green | `make lint typecheck test build`: 239 passed, coverage 99%. The first-step distillation loss is unchanged, and a real checkpoint from the PoC rehearsal gives bit-identical outputs |
 | 2026-12-30 | PR review #49 | request changes, after the merge | Separate reviewer agent: 0 Blocker, 1 Major, 7 Minor. Distillation confirmed bit-identical. Fixed in #50, except checking `trainer.monitor` names and syncing metrics across GPUs, which move to T7.3 |
+| 2026-12-30 | PR review #51 | approved | Four rounds by a separate reviewer agent. It found two regressions in the fixes (`drop_path_rate: 0.0` ignored, eval skipping the modality check), both fixed before the merge |
+| 2026-12-30 | Build T2.1–T2.3 (#38) | green | 310 passed, coverage 99%. Class names, all 23 mini categories and yaw-only box corners match nuscenes-devkit 1.2.0, and the reviewer measured at most 4.6e-4 px projection error against it on real data; the official mini split gives 323 train and 81 val samples |
 
 ## Decisions
 - 2026-12-30: Every PR needs a review by a separate agent before it merges (requested by @claudiu-decean; software_factory #17).

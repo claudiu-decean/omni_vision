@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -21,10 +22,26 @@ CAMERAS = (
 )
 
 
+SPLITS_FILE = Path(__file__).with_name("nuscenes_splits.json")
+VAL_SPLITS = ("official", "last")
+log = logging.getLogger(__name__)
+
+
+def official_scenes(version: str) -> dict[str, set[str]]:
+    """Scene names of the official ``train`` and ``val`` splits of a nuScenes version."""
+    splits = json.loads(SPLITS_FILE.read_text())
+    if version not in splits or version == "source":
+        raise ConfigError(f"there is no official split with labels for nuScenes {version!r}")
+    return {name: set(scenes) for name, scenes in splits[version].items()}
+
+
 @register("dataset", "nuscenes")
 class NuScenesDataset(DatasetAdapter):
-    """One record per camera keyframe. The last ``val_scenes`` scenes by name are the val split,
-    so no scene is in both splits."""
+    """One record per camera keyframe. No scene is in both splits.
+
+    ``val_split``: ``official`` uses the official nuScenes scenes; ``last`` uses the last
+    ``val_scenes`` scenes by name for val.
+    """
 
     def __init__(
         self,
@@ -32,6 +49,7 @@ class NuScenesDataset(DatasetAdapter):
         split: str = "train",
         version: str = "v1.0-mini",
         cameras: Sequence[str] = CAMERAS,
+        val_split: str = "last",
         val_scenes: int = 2,
         image_size: Sequence[int] = (256, 448),
         augment: bool = False,
@@ -43,7 +61,11 @@ class NuScenesDataset(DatasetAdapter):
                 f"data.cameras: unknown or empty ({', '.join(unknown) or 'no cameras'}). "
                 f"Available: {', '.join(CAMERAS)}"
             )
-        self.root, self.version = Path(root), version
+        if val_split not in VAL_SPLITS:
+            raise ConfigError(
+                f"data.val_split must be one of {', '.join(VAL_SPLITS)}, got {val_split!r}"
+            )
+        self.root, self.version, self.val_split = Path(root), version, val_split
         self.cameras, self.val_scenes = set(cameras), val_scenes
         super().__init__(self._list_records(split), split, image_size, augment)
 
@@ -65,6 +87,20 @@ class NuScenesDataset(DatasetAdapter):
 
     def _split_scenes(self, split: str) -> dict[str, dict[str, Any]]:
         scenes = sorted(self._table("scene"), key=lambda s: str(s["name"]))
+        if self.val_split == "official":
+            names = official_scenes(self.version)[split]
+            chosen = [s for s in scenes if s["name"] in names]
+            if not chosen:
+                raise ConfigError(
+                    f"none of the official {split} scenes are in {self.root / self.version}; "
+                    "use data.val_split=last for other data"
+                )
+            if len(chosen) < len(names):
+                missing = len(names) - len(chosen)
+                log.warning(
+                    "%d of the %d official %s scenes are missing", missing, len(names), split
+                )
+            return {s["token"]: s for s in chosen}
         if not 0 < self.val_scenes < len(scenes):
             raise ConfigError(
                 f"data.val_scenes must be between 1 and {len(scenes) - 1} "
