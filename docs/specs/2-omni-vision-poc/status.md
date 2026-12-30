@@ -1,0 +1,40 @@
+# Status: 0001 omni-vision PoC
+
+- **Track:** Greenfield → Full (epic + sub-issues)
+- **Current phase:** PR review done; waiting for human merge of #14 (sub-issue #3 / T1)
+- **Owner:** @claudiu-decean / agent: Claude Code
+- **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
+- **Issue:** https://github.com/claudiu-decean/omni_vision/issues/2
+- **Branch:** one per sub-issue, `feat/<n>-<slug>`
+- **PR:** #14 (T1) https://github.com/claudiu-decean/omni_vision/pull/14
+
+## Gate log
+| Date | Phase | Result | Evidence |
+|---|---|---|---|
+| 2026-12-30 | Greenfield scaffold | green | `make lint typecheck test build` passed locally (py3.12.16); `ci` run 52731511931 passed on `main` |
+| 2026-12-30 | Specify | approved by @claudiu-decean | in-session approval; Q1–Q4 resolved (ViT-B, 448×256, 32 GB → MPS batch 16, cloud GPU later) |
+| 2026-12-30 | Issue | created | epic #2, sub-issues #3–#12 linked through the sub-issues API |
+| 2026-12-30 | Design | approved by @claudiu-decean | design.md; ADR-0002..0004 Accepted |
+| 2026-12-30 | Test plan | written | 59 test cases; every AC has ≥1 TC; boundary ACs have integration TCs |
+| 2026-12-30 | Plan | written | tasks.md T1–T10 refined into TDD steps with TC IDs |
+| 2026-12-30 | Build T1 (#3) | green | `make lint typecheck test build`: 34 passed, coverage 100%, wheel ships configs |
+| 2026-12-30 | Self-verify T1 | green | pip-audit (setuptools floor; Pillow CVE ignored, tracked in #13), Semgrep clean after the cooldown fix, dependency-review allowlist |
+| 2026-12-30 | PR review #14 | resolved | reviewer: request changes (1 Blocker, 3 Major) → all fixed → re-review resolved; 10/10 checks green at 1c24898 |
+
+## Decisions
+- 2026-12-30: Public repo `claudiu-decean/omni_vision`. The `main` ruleset requires a PR, linear history and the checks `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, with **0 required approvals** because the owner is the only maintainer (user's choice).
+- 2026-12-30: Python pinned to 3.12 (`.python-version`, `requires-python <3.14`) because PyTorch wheels lag new Python versions.
+- 2026-12-30: The stack-coverage check was skipped because `meta-stack-skill` and `stack-python` are not installed. The factory python template was followed instead.
+
+- 2026-12-30: The offline/online switch is `teacher_provider.mode`, not `teachers.mode`, because `teachers` is a dict of named teachers. Spec AC9.2 is updated to match.
+- 2026-12-30: torch comes through uv extras `cpu` (default) or `cu132` on Linux (cu128 stops at torch 2.11; both extras pin torch 2.16.*). macOS uses the PyPI wheel (MPS). CI installs the CPU wheel.
+
+- 2026-12-30: PR #14 review fixes. Makefile `RUN := uv run --extra $(TORCH)`. CUDA extra is now `cu132`; omegaconf is capped below 2.4. Registry errors carry the config path, nested `_target_` keys are rejected, and configs are converted to plain containers. `validate()` and `active_teachers()` added. All trainer options share the same keys and carry `batch_size`.
+
+## Open questions / risks
+- See spec Q1–Q4.
+- Risk: DINOv3 is gated, so CI must never download it (tiny random teachers in tests).
+
+## Follow-ups (out of scope)
+- A real CUDA verification run on a cloud GPU (AC4.1 for CUDA).
+- Detection and planning heads, a lidar encoder and a Waymo loader go in later specs.

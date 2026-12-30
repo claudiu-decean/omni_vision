@@ -1,0 +1,36 @@
+"""Shared data contracts between data, model, tasks and teachers (see design.md, Interfaces)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from torch import Tensor
+
+# "image": Tensor[B,3,H,W] float32 in [0,1] (each network normalizes internally);
+# other modality keys (e.g. "lidar"); "meta": list[dict]; offline teacher targets under
+# "teacher/<name>/summary" and "teacher/<name>/dense".
+Batch = dict[str, Any]
+
+TeacherOutput = dict[str, Tensor]  # {"summary": [B,D], "dense": [B,D,h,w]}
+TaskOutput = dict[str, Tensor]  # task-specific; distillation: {"summary", "dense"}
+ModelOutput = dict[str, TaskOutput]  # keyed by task name
+
+IMAGE = "image"
+META = "meta"
+
+
+def teacher_key(teacher: str, kind: str) -> str:
+    """Batch key for an offline teacher target, e.g. ``teacher/dinov3/summary``."""
+    if kind not in ("summary", "dense"):
+        raise ValueError(f"teacher target kind must be 'summary' or 'dense', got {kind!r}")
+    return f"teacher/{teacher}/{kind}"
+
+
+@dataclass
+class Features:
+    """What the shared network gives every task head."""
+
+    dense: Tensor  # [B, C_n, H/16, W/16]
+    summary: Tensor  # [B, C_s]
+    pyramid: list[Tensor] = field(default_factory=list)  # backbone stages, strides 4/8/16/32

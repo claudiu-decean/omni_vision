@@ -1,0 +1,29 @@
+# Root config. Compose with overrides, e.g.:
+#   python -m omni_vision.cli.train experiment=poc_distill trainer=mps data.batch_size=8
+defaults:
+  - model: omni_convnext_tiny
+  - teachers@teachers.dinov3: dinov3_vitb16
+  - teachers@teachers.siglip2: siglip2_base
+  - tasks@tasks.distill_dinov3: distill_dinov3
+  - tasks@tasks.distill_siglip2: distill_siglip2
+  - data: nuscenes_mini
+  - trainer: auto
+  - logger: mlflow
+  - optim: adamw_cosine
+  - _self_
+  - experiment: null
+
+run_name: default
+seed: 42
+output_dir: outputs
+
+# online: run teachers every step; offline: read precomputed features (see cli.cache_teachers)
+teacher_provider:
+  mode: online
+  cache_dir: null
+
+hydra:
+  job:
+    chdir: false
+  run:
+    dir: ${output_dir}/${run_name}/${now:%Y-%m-%d_%H-%M-%S}

@@ -1,0 +1,8 @@
+name: distill_feature
+teacher: dinov3
+requires: [image]
+weight: 1.0
+hidden_dim: 1024
+summary_cos_weight: 1.0
+summary_l1_weight: 1.0
+dense_cos_weight: 1.0

@@ -1,0 +1,14 @@
+# Picks cuda -> mps -> cpu at start-up; precision 'auto' and batch_size are replaced by the chosen accelerator's values (device layer, #5).
+# Lightning Trainer kwargs, plus omni-vision-only keys that the device layer pops before
+# building the Trainer: batch_size (default data.batch_size for this hardware), compile, env.
+accelerator: auto
+devices: 1
+strategy: auto
+precision: auto
+max_epochs: 20
+log_every_n_steps: 20
+gradient_clip_val: 1.0
+accumulate_grad_batches: 1
+batch_size: 16
+compile: false
+env: {}

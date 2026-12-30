@@ -1,0 +1,9 @@
+name: nuscenes
+root: ${oc.env:NUSCENES_ROOT,data/nuscenes}
+version: v1.0-mini
+cameras: [CAM_FRONT, CAM_FRONT_LEFT, CAM_FRONT_RIGHT, CAM_BACK, CAM_BACK_LEFT, CAM_BACK_RIGHT]
+val_scenes: 2
+image_size: [256, 448]  # H, W
+augment: true
+batch_size: 16
+num_workers: 4
