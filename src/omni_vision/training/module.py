@@ -19,6 +19,7 @@ from omni_vision.core.types import IMAGE, Batch
 from omni_vision.models.omni import build_model
 from omni_vision.tasks.base import Task
 from omni_vision.teachers.base import Teacher, TeacherProvider
+from omni_vision.training.checkpoint import TEACHER_DIMS
 from omni_vision.training.optim import warmup_cosine
 
 TEACHERS_PREFIX = "teachers."
@@ -41,8 +42,8 @@ class OmniLightningModule(pl.LightningModule):
         self.save_hyperparameters(cfg)
         self.cfg = cfg
         self.teachers = build_teachers(cfg["teachers"], only=active_teachers(OmegaConf.create(cfg)))
-        dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
-        self.model = build_model(cfg["model"], cfg["tasks"], dims)
+        self.teacher_dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
+        self.model = build_model(cfg["model"], cfg["tasks"], self.teacher_dims)
         provider_cfg = cfg.get("teacher_provider") or {}
         self.provider = TeacherProvider(self.teachers, mode=provider_cfg.get("mode", "online"))
         self.weighting = build(
@@ -137,3 +138,4 @@ class OmniLightningModule(pl.LightningModule):
         sd = checkpoint["state_dict"]
         for k in [k for k in sd if k.startswith(TEACHERS_PREFIX)]:
             del sd[k]
+        checkpoint[TEACHER_DIMS] = dict(self.teacher_dims)  # lets load_student skip the teachers

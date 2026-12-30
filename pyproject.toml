@@ -17,6 +17,13 @@ dependencies = [
 # Both variants pin the same torch minor so resolution fails loudly instead of downgrading.
 cpu = ["torch>=2.16,<2.17", "torchvision>=0.29,<0.30"]
 cu132 = ["torch>=2.16,<2.17", "torchvision>=0.29,<0.30"]
+# Model export and its parity checks (installed by `make setup`). coremltools runs on macOS only.
+export = [
+  "onnx>=1.17",
+  "onnxscript>=0.5",  # used by torch.onnx.export(dynamo=True)
+  "onnxruntime>=1.20",
+  "coremltools>=9.0; sys_platform == 'darwin'",
+]
 
 [dependency-groups]
 dev = [
@@ -86,7 +93,7 @@ strict = true
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
-module = ["timm.*", "hydra.*", "torchvision.*"]
+module = ["timm.*", "hydra.*", "torchvision.*", "coremltools.*", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.coverage.run]

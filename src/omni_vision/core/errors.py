@@ -80,6 +80,10 @@ class TeacherCacheMismatchError(OmniVisionError, ValueError):
     """The offline teacher cache does not match the current config."""
 
 
+class ExportParityError(OmniVisionError, RuntimeError):
+    """An exported model's outputs do not match PyTorch."""
+
+
 def _rebuild_unknown(
     group: str, name: str, available: list[str], group_known: bool, path: str | None
 ) -> UnknownComponentError:
