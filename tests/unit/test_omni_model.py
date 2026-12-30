@@ -215,12 +215,35 @@ class NoLossTask(NoTargetTask):
     def forward(self, f: Any) -> Any: ...
 
 
+class DuckTask(nn.Module):
+    """Not a ``Task``, and its loss is a submodule."""
+
+    requires, weight, teacher = ("image",), 1.0, None
+
+    def __init__(self, **_: Any) -> None:
+        super().__init__()
+        self.loss = nn.MSELoss()
+
+    def forward(self, f: Any) -> Any:
+        return {"mean": f.summary.mean(dim=1)}
+
+    def targets(self, batch: Any, teachers: Any) -> Any: ...
+
+    def metrics(self, out: Any, target: Any) -> dict[str, Tensor]:
+        return {}
+
+
+class NoForwardTask(DuckTask):
+    forward = nn.Module.forward
+
+
 @pytest.mark.parametrize(
     ("cls", "attribute"),
     [
         (BareTask, "requires"),
         (NoTargetTask, "forward"),
         (NoLossTask, "loss"),
+        (NoForwardTask, "forward"),
     ],
 )
 def test_task_contract_violation_names_config_path(  # TC16
@@ -229,6 +252,12 @@ def test_task_contract_violation_names_config_path(  # TC16
     monkeypatch.setitem(REGISTRY._items["task"], "custom", cls)
     with pytest.raises(ConfigError, match=rf"tasks\.boxes.*custom.*{attribute}"):
         build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+
+
+def test_task_needs_only_the_contract_not_the_base_class(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "custom", DuckTask)
+    model = build_model(_model_cfg(), {"boxes": {"name": "custom"}}, {})
+    assert set(model({"image": torch.rand(1, 3, 64, 64)})) == {"boxes"}
 
 
 def test_task_requires_must_be_a_list() -> None:

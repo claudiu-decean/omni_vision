@@ -124,8 +124,10 @@ def build_model(
         task = build("task", tcfg, path=f"tasks.{key}", **extra)
         check_contract(task, TASK, path=f"tasks.{key}", name=tcfg["name"])
         for method in ("forward", "loss", "metrics", "targets"):
-            inherited = getattr(type(task), method) is getattr(Task, method)
-            if inherited and not (method == "targets" and task.teacher):
+            # Looked up on the instance: a task may set its loss in __init__, e.g. as a submodule.
+            function = getattr(getattr(task, method), "__func__", None)
+            undefined = function in {getattr(c, method, Task) for c in (Task, nn.Module)}
+            if undefined and not (method == "targets" and task.teacher):
                 why = " because it has no teacher" if method == "targets" else ""
                 raise ConfigError(f"tasks.{key}: '{tcfg['name']}' must define {method}(){why}")
         tasks[key] = task
