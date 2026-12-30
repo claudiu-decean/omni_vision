@@ -28,6 +28,8 @@ dev = [
 
 [tool.uv]
 conflicts = [[{ extra = "cpu" }, { extra = "cu128" }]]
+# Security floors for transitive deps (pip-audit findings).
+constraint-dependencies = ["setuptools>=84.1"]
 
 [tool.uv.sources]
 torch = [

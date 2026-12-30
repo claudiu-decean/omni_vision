@@ -26,8 +26,12 @@ test: ## Run tests with coverage
 build: ## Build sdist + wheel
 	uv build
 
+# CVE-2026-137940: Pillow ImageMath divide/modulo crash, no fix released; omni-vision never uses
+# PIL.ImageMath (not reachable). Remove when fixed: https://github.com/claudiu-decean/omni_vision/issues/13
+AUDIT_IGNORE := --ignore-vuln CVE-2026-137940
+
 audit: ## Vulnerability audit of dependencies
-	uv run pip-audit --skip-editable
+	uv run pip-audit --skip-editable $(AUDIT_IGNORE)
 
 run: ## Run the app
 	uv run python -m omni_vision
