@@ -29,8 +29,9 @@ def test_mps_smoke_train_steps(
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        _, trainer = train(cfg, out_dir=tmp_path)
+        module, trainer = train(cfg, out_dir=tmp_path)
     assert trainer.global_step == 5
+    assert all(p.isfinite().all() for p in module.model.parameters())
     assert trainer.strategy.root_device.type == "mps"
     fallbacks = sorted({m.group(1) for w in caught if (m := _FALLBACK.search(str(w.message)))})
     with capsys.disabled():

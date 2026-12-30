@@ -21,7 +21,8 @@ from omni_vision.core.errors import AcceleratorUnavailableError, ConfigError
 log = logging.getLogger("omni_vision.device")
 
 # AC4.1: precision per accelerator, used for `precision: auto` (trainer=auto).
-PRECISION = {"cpu": "32-true", "mps": "16-mixed", "cuda": "bf16-mixed"}
+# MPS is full precision: under autocast, torch 2.16 randomly corrupts optimizer state there.
+PRECISION = {"cpu": "32-true", "mps": "32-true", "cuda": "bf16-mixed"}
 # Batch size per accelerator for trainer=auto: 32 GB Mac with online teachers, 24 GB GPU.
 DEFAULT_BATCH = {"cpu": 8, "mps": 16, "cuda": 64}
 # MPS lacks some ops; let them run on CPU (spec constraint). See apply_env for the caveat.
@@ -72,6 +73,12 @@ def resolve_device(trainer_cfg: Mapping[str, Any]) -> DeviceChoice:
     precision = str(trainer_cfg.get("precision", "auto"))
     if precision == "auto":
         precision = PRECISION[accel]
+    if accel == "mps" and "mixed" in precision:
+        log.warning(
+            "precision %s on MPS can randomly turn weights into NaN (seen with torch 2.16); "
+            "trainer.precision=32-true is safe, and was faster on an M6",
+            precision,
+        )
     batch = DEFAULT_BATCH[accel] if is_auto else int(trainer_cfg.get("batch_size", 8))
     env = (
         {**DEFAULT_ENV.get(accel, {}), **(trainer_cfg.get("env") or {})}
