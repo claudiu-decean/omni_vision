@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import copy
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 import torch
+from torch import Tensor
 
 from omni_vision.core.errors import ConfigError
 from omni_vision.models.omni import OmniModel, build_model
+from omni_vision.models.select import select_modules
 
 MODEL_PREFIX = "model."
 TEACHER_DIMS = "teacher_dims"
 EMA_WEIGHTS = "ema"
+
+Weights = Literal["auto", "ema", "raw"]
 
 
 @dataclass(frozen=True)
@@ -24,14 +29,8 @@ class LoadedStudent:
     teacher_dims: dict[str, int]
 
 
-def load_student(
-    path: str | Path, weights: Literal["auto", "ema", "raw"] = "auto"
-) -> LoadedStudent:
-    """Rebuild the student from the checkpoint's config and load its weights.
-
-    No teacher is built and no backbone is downloaded: the checkpoint has everything needed.
-    ``auto`` uses the averaged (EMA) weights when the checkpoint has them.
-    """
+def read_checkpoint(path: str | Path) -> dict[str, Any]:
+    """Read a training checkpoint on the CPU, without running any pickled code."""
     path = Path(path)
     if not path.is_file():
         raise ConfigError(f"checkpoint not found: {path}")
@@ -43,6 +42,66 @@ def load_student(
         raise ConfigError(
             f"{path} is not an omni-vision training checkpoint (missing: {', '.join(missing)})"
         )
+    checkpoint: dict[str, Any] = ckpt
+    return checkpoint
+
+
+def student_weights(
+    ckpt: Mapping[str, Any], path: str | Path, weights: Weights = "auto"
+) -> dict[str, Tensor]:
+    """The student's state dict; ``auto`` uses the averaged (EMA) weights if there are any."""
+    ema: dict[str, Tensor] | None = ckpt.get(EMA_WEIGHTS)
+    if weights == "ema" and not ema:
+        raise ConfigError(f"{path} has no EMA weights; it was trained with ema_decay=null")
+    if ema and weights != "raw":
+        return ema
+    state = ckpt["state_dict"]
+    return {k.removeprefix(MODEL_PREFIX): v for k, v in state.items() if k.startswith(MODEL_PREFIX)}
+
+
+def _differences(target: Mapping[str, Tensor], source: Mapping[str, Tensor]) -> list[str]:
+    return [
+        *(f"missing in the checkpoint: {k}" for k in target if k not in source),
+        *(f"not in the model: {k}" for k in source if k not in target),
+        *(
+            f"size mismatch for {k}: {tuple(source[k].shape)} in the checkpoint, "
+            f"{tuple(v.shape)} in the model"
+            for k, v in target.items()
+            if k in source and v.shape != source[k].shape
+        ),
+    ]
+
+
+def init_modules(
+    model: OmniModel, path: str | Path, names: Sequence[str], weights: Weights = "auto"
+) -> None:
+    """Copy the weights of the modules at ``names`` from a checkpoint into ``model``.
+
+    Each module must match exactly. All are compared first, so an error leaves ``model`` as it was.
+    """
+    modules = select_modules(model, names, key="init.modules")
+    state = student_weights(read_checkpoint(path), path, weights)
+    parts: dict[str, dict[str, Tensor]] = {}
+    for name, module in modules.items():
+        prefix = f"{name}."
+        part = {k.removeprefix(prefix): v for k, v in state.items() if k.startswith(prefix)}
+        if not part:
+            raise ConfigError(f"init.modules: {path} has no weights for '{name}'")
+        if problems := _differences(module.state_dict(), part):
+            shown = "\n  ".join(problems[:5])
+            more = f"\n  and {len(problems) - 5} more" if len(problems) > 5 else ""
+            raise ConfigError(f"init.modules: '{name}' does not match {path}:\n  {shown}{more}")
+        parts[name] = part
+    for name, module in modules.items():
+        module.load_state_dict(parts[name])
+
+
+def load_student(path: str | Path, weights: Weights = "auto") -> LoadedStudent:
+    """Rebuild the student from the checkpoint's config and load its weights.
+
+    No teacher is built and no backbone is downloaded: the checkpoint has everything needed.
+    """
+    ckpt = read_checkpoint(path)
     cfg: dict[str, Any] = ckpt["hyper_parameters"]
     model_cfg = copy.deepcopy(cfg["model"])
     for encoder in model_cfg["encoders"].values():
@@ -50,15 +109,5 @@ def load_student(
             encoder["pretrained"] = False
     dims = dict(ckpt[TEACHER_DIMS])
     model = build_model(model_cfg, cfg["tasks"], dims)
-    ema = ckpt.get(EMA_WEIGHTS)
-    if weights == "ema" and not ema:
-        raise ConfigError(f"{path} has no EMA weights; it was trained with ema_decay=null")
-    if ema and weights != "raw":
-        model.load_state_dict(ema)
-    else:
-        prefix = MODEL_PREFIX
-        raw = {
-            k.removeprefix(prefix): v for k, v in ckpt["state_dict"].items() if k.startswith(prefix)
-        }
-        model.load_state_dict(raw)
+    model.load_state_dict(student_weights(ckpt, path, weights))
     return LoadedStudent(model.eval(), cfg, dims)

@@ -26,7 +26,7 @@ CI runs the same targets (`.github/workflows/ci.yml`).
 - Teachers and tasks are dicts keyed by name: `teachers@teachers.<name>`, `tasks@tasks.<name>`. Remove one with `~tasks.<name>`.
 - Torch build: `make setup TORCH=cpu` (the default; on macOS this is the PyPI wheel with MPS), or `TORCH=cu132` on Linux with CUDA. Both pin the same torch minor.
 - Tracking: `logger=mlflow` (default), `wandb` (extra) or `none`. Send a config to a tracker or checkpoint only through `utils.redact.redact`.
-- Checkpoints: `<run dir>/checkpoints/{best,last}.ckpt`; resume with `ckpt_path=<path>`.
+- Checkpoints: `<run dir>/checkpoints/{best,last}.ckpt`; resume with `ckpt_path=<path>`. `init.ckpt=<path>` starts a new run from the modules in `init.modules`; `freeze=[encoders.image]` keeps modules fixed.
 - Teacher cache: `make cache-teachers ARGS="<training overrides> teacher_provider.cache_dir=cache/<name>"`, then train with `teacher_provider.mode=offline data.augment=false`. If you change the un-augmented transform's pixels, change `EVAL_TRANSFORM` too.
 - Eval: `make eval ARGS="ckpt=<path>"` (config `configs/eval.yaml`, prompts in `configs/eval/`). Read `teacher_labels` in `eval.json` before trusting a zero-shot agreement score.
 - PoC: `make train-poc` runs `experiment=poc_distill`. NVIDIA machines: `scripts/cloud_gpu_run.sh` and `docs/runbooks/cloud-gpu.md`.

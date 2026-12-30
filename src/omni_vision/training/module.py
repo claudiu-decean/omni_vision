@@ -55,6 +55,7 @@ class OmniLightningModule(pl.LightningModule):
             self.teachers = build_teachers(cfg["teachers"], only=names)
             self.teacher_dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
         self.model = build_model(cfg["model"], cfg["tasks"], self.teacher_dims)
+        self.model.freeze(cfg.get("freeze") or [])
         self.provider = TeacherProvider(
             self.teacher_dims if mode == "offline" else self.teachers, mode=mode
         )
@@ -117,7 +118,10 @@ class OmniLightningModule(pl.LightningModule):
         self.log_dict(logs, batch_size=int(batch[IMAGE].shape[0]))
 
     def param_groups(self) -> list[dict[str, Any]]:
-        """Backbone at ``optim.backbone_lr``; neck, heads and loss weighting at ``optim.lr``."""
+        """Backbone at ``optim.backbone_lr``; neck, heads and loss weighting at ``optim.lr``.
+
+        Frozen parameters are left out, and so is a group without parameters.
+        """
         o = self.cfg["optim"]
         backbone = [p for p in self.model.encoders[IMAGE].parameters() if p.requires_grad]
         ids = {id(p) for p in backbone}
@@ -126,10 +130,14 @@ class OmniLightningModule(pl.LightningModule):
             for p in itertools.chain(self.model.parameters(), self.weighting.parameters())
             if p.requires_grad and id(p) not in ids
         ]
-        return [
+        groups = [
             {"params": backbone, "lr": float(o["backbone_lr"]), "name": "backbone"},
             {"params": rest, "lr": float(o["lr"]), "name": "heads"},
         ]
+        groups = [g for g in groups if g["params"]]
+        if not groups:
+            raise ConfigError("nothing to train: freeze covers every module with parameters")
+        return groups
 
     def build_optimizer(self, total_steps: int) -> dict[str, Any]:
         o = self.cfg["optim"]
@@ -146,6 +154,19 @@ class OmniLightningModule(pl.LightningModule):
 
     def configure_optimizers(self) -> Any:
         return self.build_optimizer(int(self.trainer.estimated_stepping_batches))
+
+    def on_load_checkpoint(self, checkpoint: dict[str, Any]) -> None:
+        """Resume only with the same frozen modules.
+
+        The optimizer matches its state to the parameters by position, so it could end up on
+        another module's weights without an error.
+        """
+        saved = sorted(checkpoint.get("hyper_parameters", {}).get("freeze") or [])
+        if saved != sorted(self.cfg.get("freeze") or []):
+            raise ConfigError(
+                f"the checkpoint was trained with freeze=[{', '.join(saved)}]; resume with the "
+                "same value, or start a new run from its weights with init.ckpt"
+            )
 
     def on_save_checkpoint(self, checkpoint: dict[str, Any]) -> None:
         """Drop frozen teacher weights: they are pinned in config and reloaded from source."""

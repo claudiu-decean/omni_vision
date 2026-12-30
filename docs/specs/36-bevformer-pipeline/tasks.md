@@ -39,7 +39,7 @@ Boxes keep only the yaw, so on slopes a corner can be up to 0.32 m off. That is 
 ## T3 [P]: `init` and `freeze` in training (covers AC1.2, AC1.3)
 Depends on T1.
 ### T3.1 Freeze
-Module paths, eval mode, `no_grad`, optimizer groups. Tests: TC3, TC4, TC5. Files: `training/freeze.py`, `training/module.py`, `models/omni.py`.
+Module paths, eval mode, no graph for a frozen encoder, optimizer groups. Tests: TC3, TC4, TC5. Files: `models/select.py`, `training/module.py`, `models/omni.py`.
 ### T3.2 Init from a checkpoint
 Tests: TC6. Files: `training/checkpoint.py`, `cli/train.py`, `configs/config.yaml`.
 
@@ -56,6 +56,7 @@ Tests: TC1. Adds `make train-pipeline`.
 
 ## T5: BEV encoders (covers AC2.1, AC2.2)
 Depends on T2. Two PRs: T5.1–T5.3, then T5.4–T5.5.
+First, from the review of #54: in `synthetic_multiview`, cut the box outline at the left and right image borders before taking its height (8% of the patches at the default size are over 1.5 times too tall), and test that labels are filtered together with boxes.
 ### T5.1 Multi-view path in `OmniModel`
 New `Features` fields, registry groups and shape errors. Files: `core/types.py`, `core/registry.py`, `models/omni.py`.
 ### T5.2 `fpn` neck

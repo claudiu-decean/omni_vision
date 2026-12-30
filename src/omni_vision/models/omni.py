@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
-from typing import Any, cast
+from collections.abc import Collection, Mapping, Sequence
+from typing import Any, Self, cast
 
 from omegaconf import DictConfig, OmegaConf
 from torch import Tensor, nn
@@ -20,6 +20,7 @@ from omni_vision.core.contracts import (
 from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.types import IMAGE, LIST_KEYS, Features, ModelOutput
 from omni_vision.models.encoders import ModalityEncoder
+from omni_vision.models.select import select_modules
 from omni_vision.tasks.base import Task
 
 STRIDE = 32
@@ -37,6 +38,27 @@ class OmniModel(nn.Module):
     ) -> None:
         super().__init__()
         self.encoders, self.neck, self.fusion, self.tasks = encoders, neck, fusion, tasks
+        self._frozen: tuple[str, ...] = ()
+
+    def freeze(self, names: Sequence[str]) -> None:
+        """Keep the modules at ``names`` fixed: no gradients, and always in eval mode.
+
+        Gradients still pass through them, so freezing the neck does not cut off the encoder.
+        A frozen encoder records no graph at all, because the images need no gradient either.
+        Eval mode is held when ``train()`` is called on this model or a parent of it, not when it
+        is called on a part of the model.
+        """
+        for module in select_modules(self, names, key="freeze").values():
+            module.requires_grad_(False)
+        self._frozen = tuple(names)
+        self.train(self.training)
+
+    def train(self, mode: bool = True) -> Self:
+        """Frozen modules stay in eval mode: no drop-path, no new batch norm statistics."""
+        super().train(mode)
+        for name in self._frozen:
+            self.get_submodule(name).eval()
+        return self
 
     def features(self, inputs: Mapping[str, Tensor]) -> Features:
         if IMAGE not in inputs:
