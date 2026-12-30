@@ -35,72 +35,145 @@ Synthetic dataset and datamodule, plus the `tiny_vit` test teacher and the onlin
 ### T2.8 Convergence
 TC19, the 50-step CPU convergence test.
 
+## Remaining work (revision 2, 2026-12-30)
+See design.md, "Revision 2". Every step ends green: `make lint typecheck test`. Each PR branches from an up-to-date `main` and merges before the next starts (D9). Sub-issues over ~400 lines ship as 2–3 sequential PRs; the last says `Closes #n`.
+
+**Order (riskiest first after the quick unblocker):** T3 → T4 → T8 → T5 → T6 → T9 → T7 → T10. T3, T4, T5, T6 and T8 depend only on T2 and are tagged `[P]`; T9 needs T4 and T5; T7 needs T4 and T6.
+
+**Approval needed before T4, T6 and T8:** the new dependencies in design.md. T3 and T5 need none.
+
 ## T3 [P]: Device and precision layer for CUDA, MPS and CPU (covers AC4.1, AC4.2, AC4.3)
-Sub-issue #5. Depends on T2.7.
-### T3.1 Device utilities and trainer configs
-`utils/device.py` plus `trainer/{cpu,mps,cuda,auto}.yaml`. TC22, TC23, TC24, TC25.
-### T3.2 MPS smoke test
-TC27, marker `mps`, run locally on the M6.
+Sub-issue #5. Depends on T2. One PR.
+### T3.1 Device resolution
+`resolve_device(trainer_cfg)` per D2; `AcceleratorUnavailableError` before any model is built. Availability is mocked through `torch.cuda.is_available` and `torch.backends.mps.is_available`.
+- Tests: TC22, TC23, TC24, TC25
+- Files: `src/omni_vision/utils/device.py`, `tests/unit/test_device.py`
+### T3.2 Wire into training
+`build_trainer` uses `resolve_device` (drops the `precision: auto` workaround), applies `env`, sets `data.batch_size` from `trainer.batch_size` when the experiment asks, and applies `compile`. `cli.train` resolves the device before building the module.
+- Tests: TC22–TC25 through `build_trainer`; TC6, TC7, TC19 stay green
+- Files: `training/trainer.py`, `cli/train.py`, `configs/trainer/*.yaml`
+### T3.3 MPS smoke test
+A 5-step train on MPS (marker `mps`, skipped elsewhere). It logs which ops fell back to CPU.
+- Tests: TC27 (run locally on the M6; evidence in the PR)
+- Files: `tests/integration/test_mps_smoke.py`
+- Done: CI green; TC27 output pasted in the PR description
 
 ## T4 [P]: DINOv3 and SigLIP2 teacher wrappers (covers AC3.1, AC10.3)
-Sub-issue #6. Depends on T2.6.
-### T4.1 Teacher base and errors
-`Teacher` base plus `TeacherAccessError` mapping. TC54, TC15.
+Sub-issue #6. Depends on T2. Needs `transformers` approved. Two PRs (T4.1–T4.2, then T4.3–T4.4).
+### T4.1 Access errors
+`load_hf(model_cls, model_id, revision)` with `trust_remote_code=False`; maps gated, 401 and offline errors to `TeacherAccessError` with the licence URL and `export HF_TOKEN=…`.
+- Tests: TC54 (mocked `GatedRepoError`)
+- Files: `teachers/hf.py`, `tests/unit/test_teachers.py`
 ### T4.2 DINOv3 wrapper
-Drops the CLS and register tokens and normalizes with ImageNet statistics. Unit-tested with a tiny random `DINOv3ViTConfig` model.
+`dinov3` teacher: ImageNet normalization; summary = CLS; dense = patch tokens after the 4 register tokens, reshaped to `[B,768,H/16,W/16]`. Tested with a tiny random `DINOv3ViTConfig` model.
+- Tests: new unit tests for shapes and token slicing; TC15 for the new class
+- Files: `teachers/dinov3.py`, `components.py`, `tests/unit/test_teacher_dinov3.py`
 ### T4.3 SigLIP2 wrapper
-Uses `interpolate_pos_encoding` and `encode_text`, unit-tested with a tiny random `SiglipConfig`.
-### T4.4 Configs and real-model test
-Teacher configs with pinned revisions. TC55 (marker `network`).
-
-## T5: nuScenes reader, image-folder dataset, datamodule and Waymo stub (covers AC5.1, AC5.2, AC5.3, AC5.4, AC5.5, AC5.6)
-Sub-issue #7. Depends on T2.6.
-### T5.1 Transforms
-Train and val at 448×256. TC34.
-### T5.2 nuScenes reader
-`fake_nuscenes` fixture plus the reader. TC28, TC29, TC30, TC31, TC32.
-### T5.3 Image folder and Waymo stub
-`image_folder` dataset (TC33) and `waymo` stub (TC35).
-### T5.4 Download script
-`scripts/download_nuscenes_mini.sh`. TC36.
-
-## T6: Experiment tracking and callbacks (covers AC6.1, AC6.2, AC6.3, AC6.4)
-Sub-issue #8. Depends on T2.7.
-### T6.1 Logger configs and redaction
-Logger configs and factory, with config redaction. TC38, TC56.
-### T6.2 MLflow tracking and checkpoints
-MLflow with git SHA and resolved config; checkpoints (best and last) with resume. TC37, TC39, TC40, TC41.
-### T6.3 Callbacks
-EMA, PCA image and throughput/memory callbacks. TC58.
-
-## T7 [P]: Evaluation CLI: teacher agreement, zero-shot, PCA (covers AC7.1, AC7.2, AC7.3, AC2.4)
-Sub-issue #9. Depends on T4 and T6.
-### T7.1 Teacher-agreement metrics
-Metrics module plus `cli/eval.py`. TC42.
-### T7.2 Zero-shot
-Prompt YAML and zero-shot inference. TC12, TC43.
-### T7.3 PCA visualisation
-TC44.
+`siglip2` teacher: mean/std 0.5, `interpolate_pos_encoding=True`; summary = pooled MAP-head embedding; dense = vision `last_hidden_state` reshaped; `encode_text(prompts) -> [P,768]`. Tested with a tiny random `SiglipConfig`.
+- Tests: new unit tests for shapes, interpolation at 448×256, `encode_text`; TC15
+- Files: `teachers/siglip2.py`, `components.py`, `tests/unit/test_teacher_siglip2.py`
+### T4.4 Pinned configs and real-model test
+Pin `revision` to commit hashes in `configs/teachers/{dinov3_vitb16,siglip2_base}.yaml`.
+- Tests: TC55 (marker `network`; run locally with `HF_TOKEN`, evidence in the PR)
+- Files: `configs/teachers/*.yaml`, `tests/integration/test_real_teachers.py`
 
 ## T8 [P]: Export CLI for ONNX and CoreML with a parity check (covers AC8.1, AC8.2, AC8.3)
-Sub-issue #10. Depends on T6.
-### T8.1 ONNX export
-Export wrapper (student, neck and heads) plus ONNX. TC45, TC48.
-### T8.2 CoreML export
-CoreML mlprogram export. TC46, TC47. Add the `export` extra.
+Sub-issue #10. Depends on T2 (checkpoints already carry hparams). Needs the `export` extra approved. Two PRs.
+### T8.1 Export spike and wrapper
+`ExportWrapper` plus `torch.export.export` on a `convnext_atto` student (D4). First commit is the spike; if an op fails, stop and report before building further.
+- Tests: TC48 (graph has no teacher parameters)
+- Files: `src/omni_vision/export/wrapper.py`, `tests/integration/test_export.py`
+### T8.2 ONNX and the CLI
+`cli/export.py ckpt=… format=onnx`: loads `hyper_parameters` and the `model.*` weights with `weights_only=True`, exports opset ≥ 17 with `dynamo=True`, then checks onnxruntime parity at atol 1e-3. Add the `export` extra to `pyproject.toml` and `make setup`.
+- Tests: TC45, TC41 (checkpoint loads with `weights_only=True`)
+- Files: `cli/export.py`, `export/onnx.py`, `pyproject.toml`, `Makefile`, `tests/unit/test_checkpoint.py`
+### T8.3 CoreML
+`format=coreml` on macOS: `coremltools.convert` of the exported program as an mlprogram; parity at atol 1e-2. Elsewhere a clear `RuntimeError`.
+- Tests: TC46 (`skipif not darwin`, run locally), TC47
+- Files: `export/coreml.py`, `tests/unit/test_export.py`
+
+## T5 [P]: nuScenes reader, image-folder dataset, datamodule and Waymo stub (covers AC5.1–AC5.6)
+Sub-issue #7. Depends on T2. No new dependencies. Two PRs (T5.1–T5.2, then T5.3–T5.4).
+### T5.1 Transforms
+Train: random resized crop to 448×256 (scale 0.6–1, ratio ≈1.75) plus horizontal flip; val: resize and center crop. Workers seeded through `seed_everything(workers=True)`.
+- Tests: TC34
+- Files: `data/transforms.py`, `tests/unit/test_transforms.py`
+### T5.2 nuScenes reader
+`fake_nuscenes(tmp_path)` fixture (3 scenes × 2 samples × 6 cameras, plus lidar and sweep rows as negatives) and the `nuscenes` dataset: keyframes only, camera filter, scene-disjoint val split, `meta` fields, `DatasetNotFoundError` with the expected tree and the download script.
+- Tests: TC28, TC29, TC30, TC31, TC32
+- Files: `data/nuscenes.py`, `components.py`, `tests/conftest.py`, `tests/integration/test_nuscenes.py`
+### T5.3 Image folder and Waymo stub
+- Tests: TC33, TC35
+- Files: `data/image_folder.py`, `data/waymo.py`, `data/base.py` (`DatasetAdapter` protocol), `components.py`
+### T5.4 Download script
+`scripts/download_nuscenes_mini.sh`: without credentials, prints the registration and manual-download steps and exits non-zero; never embeds credentials.
+- Tests: TC36 (runs the script with `bash` in a subprocess)
+
+## T6 [P]: Experiment tracking, checkpoints and run guards (covers AC6.1–AC6.4, NFR security and observability)
+Sub-issue #8. Depends on T2. Needs `mlflow` (and the `wandb` extra) approved. Two PRs (T6.1–T6.2, then T6.3).
+### T6.1 Logger factory and redaction
+Move `build_logger` to `training/loggers.py` (D1): `none`, `mlflow`, `wandb` (offline without a key). `redact(cfg)` per D5.
+- Tests: TC38, TC56, TC39
+- Files: `training/loggers.py`, `training/trainer.py`, `tests/unit/test_loggers.py`
+### T6.2 MLflow run contents and checkpoints
+Log the redacted resolved config, git SHA and versions; `ModelCheckpoint` best (on `val/loss`) and last; `ckpt_path=` resume.
+- Tests: TC37 (local file or SQLite store in `tmp_path`), TC40
+- Files: `training/loggers.py`, `cli/train.py`, `tests/integration/test_tracking.py`
+### T6.3 PCA images, EMA and run guards
+PCA image callback (D6), EMA of student weights (configurable, used by `experiment/poc_distill`), non-finite-loss guard (D8).
+- Tests: TC58 (throughput and memory logged), TC60 (non-finite loss stops the run with a message), the PCA part of TC37
+- Files: `training/callbacks.py`, `training/module.py`, `tests/unit/test_callbacks.py`
 
 ## T9: Offline teacher-feature cache (covers AC9.1, AC9.2, AC9.3)
-Sub-issue #11. Depends on T4 and T5.
+Sub-issue #11. Depends on T4 and T5. One PR.
 ### T9.1 Cache writer
-`cli/cache_teachers.py`, writing shards and the manifest. TC49.
-### T9.2 Offline provider
-Offline `TeacherProvider` with guards. TC50, TC51.
+`cli/cache_teachers.py data=… out=…`: runs the active teachers on the val-style transform and writes fp16 safetensors shards plus `manifest.json` (D7).
+- Tests: TC49
+- Files: `cache/writer.py`, `cli/cache_teachers.py`, `tests/integration/test_teacher_cache.py`
+### T9.2 Offline reader and guards
+The datamodule joins cached targets into the batch; offline mode builds no teacher; manifest mismatch or `data.augment=true` raises `TeacherCacheMismatchError` listing the differing keys.
+- Tests: TC50, TC51
+- Files: `cache/reader.py`, `data/datamodule.py`, `training/module.py`
 
-## T10: PoC experiment, run docs and cloud-GPU runbook (covers AC4.4, AC10.2)
+## T7: Evaluation CLI: teacher agreement, zero-shot, PCA (covers AC7.1, AC7.2, AC7.3, AC2.4)
+Sub-issue #9. Depends on T4 (SigLIP2 text tower) and T6 (tracker). One or two PRs.
+### T7.1 Agreement metrics and the CLI
+`cli/eval.py ckpt=…`: per-teacher mean summary and dense cosine similarity on the val split, to `eval.json` and the tracker.
+- Tests: TC42
+- Files: `eval/metrics.py`, `cli/eval.py`, `tests/integration/test_eval_cli.py`
+### T7.2 Zero-shot
+`configs/eval/prompts_driving.yaml`; student zero-shot through its `distill_siglip2` summary adaptor against `encode_text`, with label and score per image (AC2.4) and top-1 agreement with the teacher (AC7.2). Test teacher: `tiny_vit` variant with a text tower.
+- Tests: TC12, TC43
+- Files: `eval/zero_shot.py`, `teachers/tiny.py`, `configs/eval/*.yaml`
+### T7.3 PCA images
+N configurable samples, student vs. teacher, reusing the D6 helper.
+- Tests: TC44
+
+## T10: PoC experiment, docs and end-to-end verification (covers AC4.4, AC10.2, NFR perf-CI)
 Sub-issue #12. Depends on all of the above.
-### T10.1 PoC experiment config
-`experiment/poc_distill.yaml` and `make train-poc` / `make eval` / `make export`.
+### T10.1 PoC experiment and make targets
+`experiment/poc_distill.yaml` final values (448×256, batch from the trainer config, 20 epochs, EMA); `make train-poc`, `make eval`, `make export`.
+- Files: `configs/experiment/poc_distill.yaml`, `Makefile`
 ### T10.2 Docs and runbook
-README (quickstart, data and model licences), AGENTS.md commands, `scripts/cloud_gpu_run.sh` and `docs/runbooks/cloud-gpu.md`.
-### T10.3 End-to-end verification
-Verify all ACs end to end: TC26 (the real PoC run on the M6), TC53 and TC59. Record the evidence in `status.md` and tick the epic checklist.
+README: quickstart, data and model licences and gating (NFR licensing). AGENTS.md: commands and the `components` rule. `scripts/cloud_gpu_run.sh` and `docs/runbooks/cloud-gpu.md`.
+### T10.3 Verify all ACs end to end
+TC26 (real PoC run on the M6, ≥1 epoch on nuScenes-mini: record epochs, img/s, peak memory, final losses), TC53 (ruleset check), TC59 (CI test job < 5 min). Record evidence in `status.md`, tick the epic checklist, and close #2.
+
+## Coverage check (remaining)
+| AC / NFR | Tasks | Test cases |
+|---|---|---|
+| AC2.4 | T7.2 | TC12 |
+| AC4.1–AC4.3 | T3.1, T3.2 | TC22–TC25 |
+| AC4.4 | T3.3, T10.3 | TC27, TC26 |
+| AC5.1–AC5.6 | T5.1–T5.4 | TC28–TC36 |
+| AC6.1–AC6.4 | T6.1–T6.3 | TC37–TC40 |
+| AC7.1–AC7.3 | T7.1–T7.3 | TC42–TC44 |
+| AC8.1–AC8.3 | T8.1–T8.3 | TC41, TC45–TC48 |
+| AC9.1–AC9.3 | T9.1, T9.2 | TC49–TC51 |
+| AC10.2 | T10.3 | TC53 |
+| AC10.3 | T4.1, T4.4 | TC54, TC55 |
+| NFR security | T6.1 | TC56 |
+| NFR observability | T6.3 | TC58, TC60 |
+| NFR perf-CI | T10.3 | TC59 |
+
+Every non-green test case in test-plan.md is owned above. No orphan tasks: T10.1 and T10.2 serve AC4.4 and the licensing NFR.

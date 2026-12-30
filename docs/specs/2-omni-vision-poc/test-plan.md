@@ -57,7 +57,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC49 | AC9.1 | integration | test_cache_writes_fp16_shards_and_manifest | tests/integration/test_teacher_cache.py | planned |
 | TC50 | AC9.2 | integration | test_offline_mode_loads_no_teacher_and_matches_online | tests/integration/test_teacher_cache.py | planned |
 | TC51 | AC9.3 | integration | test_cache_manifest_mismatch_or_aug_raises | tests/integration/test_teacher_cache.py | planned |
-| TC52 | AC10.1 | CI | `make lint typecheck test build` green on ubuntu-latest, network deselected | .github/workflows/ci.yml | planned |
+| TC52 | AC10.1 | CI | `make lint typecheck test build` green on ubuntu-latest, network deselected | .github/workflows/ci.yml | green (ci run 52759505370 on main) |
 | TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | planned |
 | TC54 | AC10.3 | unit | test_gated_repo_without_token_raises_actionable_error | tests/unit/test_teachers.py | planned |
 | TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | planned |
@@ -65,6 +65,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC57 | NFR-repro | unit | test_same_seed_same_first_step_loss_cpu | tests/unit/test_lightning_module.py | green |
 | TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | planned |
 | TC59 | NFR-perf-CI | CI | test job duration < 5 min (`pytest --durations`, CI timing) | .github/workflows/ci.yml | planned |
+| TC60 | NFR-observability | unit | test_non_finite_loss_stops_run_naming_task | tests/unit/test_lightning_module.py | planned |
 
 ## Fixtures and test data
 - `tiny_teacher` fixtures (registered as `tiny_vit`): random ViT-like modules (dim 32, patch 16) with the `Teacher` interface. One variant has a text tower for zero-shot tests.
