@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import zlib
+from collections.abc import Sequence
+
 import torch
 from torch import Tensor, nn
 
@@ -19,7 +22,11 @@ class TinyViTTeacher(Teacher):
 
     name = "tiny_vit"
 
-    def __init__(self, embed_dim: int = 32, patch_size: int = 16, seed: int = 0) -> None:
+    logit_scale = 10.0
+
+    def __init__(
+        self, embed_dim: int = 32, patch_size: int = 16, seed: int = 0, load_text: bool = False
+    ) -> None:
         super().__init__()
         self.embed_dim, self.patch_size = embed_dim, patch_size
         with torch.random.fork_rng(devices=[]):
@@ -29,6 +36,14 @@ class TinyViTTeacher(Teacher):
                 embed_dim, nhead=2, dim_feedforward=2 * embed_dim, dropout=0.0, batch_first=True
             )
         self.freeze()
+
+    def encode_text(self, prompts: Sequence[str]) -> Tensor:
+        """A fixed random embedding per prompt, so zero-shot code can run without a download."""
+        seeds = (zlib.crc32(p.encode()) for p in prompts)
+        rows = [
+            torch.randn(self.embed_dim, generator=torch.Generator().manual_seed(s)) for s in seeds
+        ]
+        return torch.stack(rows).to(self.patch.weight.device)
 
     def forward(self, image01: Tensor) -> TeacherOutput:
         grid = self.patch(image01)

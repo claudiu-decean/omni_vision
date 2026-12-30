@@ -17,7 +17,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC9 | AC2.1 | unit | test_neck_dense_stride16_and_summary_dim | tests/unit/test_neck.py | green |
 | TC10 | AC2.2 | unit | test_missing_modality_error_names_task_and_modality | tests/unit/test_omni_model.py | green |
 | TC11 | AC2.3 | unit | test_dummy_lidar_encoder_fused_forward_succeeds | tests/unit/test_omni_model.py | green |
-| TC12 | AC2.4 | integration | test_zero_shot_returns_label_and_score_per_image | tests/integration/test_eval_cli.py | planned |
+| TC12 | AC2.4 | integration | test_zero_shot_returns_label_and_score_per_image | tests/integration/test_eval_cli.py | green |
 | TC13 | AC2.5 | unit | test_non_divisible_input_raises_stride_error | tests/unit/test_omni_model.py | green |
 | TC14 | AC3.1 | unit | test_teachers_frozen_no_grad_unchanged_after_step | tests/unit/test_lightning_module.py | green |
 | TC15 | AC3.1 | unit | test_teacher_stays_eval_after_module_train | tests/unit/test_teachers.py | green |
@@ -47,9 +47,9 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC39 | AC6.3 | integration | test_logger_none_writes_nothing | tests/integration/test_tracking.py | green |
 | TC40 | AC6.4 | integration | test_best_last_ckpt_saved_and_resume | tests/integration/test_tracking.py | green |
 | TC41 | AC6.4 | unit | test_ckpt_loads_with_weights_only | tests/unit/test_checkpoint.py | green |
-| TC42 | AC7.1 | integration | test_eval_writes_agreement_json_per_teacher | tests/integration/test_eval_cli.py | planned |
-| TC43 | AC7.2 | integration | test_eval_zero_shot_agreement_from_prompt_yaml | tests/integration/test_eval_cli.py | planned |
-| TC44 | AC7.3 | integration | test_eval_writes_n_pca_images | tests/integration/test_eval_cli.py | planned |
+| TC42 | AC7.1 | integration | test_eval_writes_agreement_json_per_teacher | tests/integration/test_eval_cli.py | green |
+| TC43 | AC7.2 | integration | test_eval_zero_shot_agreement_from_prompt_yaml | tests/integration/test_eval_cli.py | green |
+| TC44 | AC7.3 | integration | test_eval_writes_n_pca_images | tests/integration/test_eval_cli.py | green |
 | TC45 | AC8.1 | integration | test_onnx_export_opset17_parity_1e3 | tests/integration/test_export.py | green |
 | TC46 | AC8.2 | integration | test_coreml_export_parity_fp16_relative_and_fp32_absolute (skipif not darwin) | tests/integration/test_export.py | green |
 | TC47 | AC8.2 | unit | test_coreml_on_non_darwin_raises | tests/unit/test_export.py | green |

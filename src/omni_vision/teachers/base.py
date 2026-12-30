@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, Literal, Self
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal, Protocol, Self, runtime_checkable
 
 import torch
 from torch import Tensor, nn
@@ -30,6 +30,17 @@ class Teacher(nn.Module):
         return super().train(False)
 
     def forward(self, image01: Tensor) -> TeacherOutput:
+        raise NotImplementedError
+
+
+@runtime_checkable
+class TextTeacher(Protocol):
+    """A teacher whose image summaries live in the same space as text (zero-shot)."""
+
+    logit_scale: float
+
+    def encode_text(self, prompts: Sequence[str]) -> Tensor:
+        """``[P, D]`` text embeddings."""
         raise NotImplementedError
 
 
