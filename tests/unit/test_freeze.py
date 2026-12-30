@@ -123,10 +123,12 @@ def test_the_whole_model_is_not_a_module_name(tiny_overrides: list[str]) -> None
         _module(tiny_overrides, "freeze=['']")
 
 
+@pytest.mark.filterwarnings("ignore:The dirpath has changed:UserWarning")
 def test_resume_needs_the_same_frozen_modules(tiny_overrides: list[str], tmp_path: Path) -> None:
     """Optimizer state is matched by position, so it could land on another module's weights."""
     names = ["tasks.distill_dinov3", "neck"]
-    first = compose([*tiny_overrides, "+trainer.max_steps=1", f"freeze=[{','.join(names)}]"])
+    once = ["+trainer.max_steps=1", "+trainer.limit_val_batches=0"]
+    first = compose([*tiny_overrides, *once, f"freeze=[{','.join(names)}]"])
     _, trainer = train(first, tmp_path / "first")
     path = tmp_path / "first.ckpt"
     trainer.save_checkpoint(path)
