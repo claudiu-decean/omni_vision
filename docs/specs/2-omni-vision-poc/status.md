@@ -27,9 +27,12 @@
 | 2026-12-30 | Plan rev 3 (T4–T10) | proposed | design.md "Revision 3" (D10–D16) from a code review and spikes: dependencies resolve and audit clean, ONNX parity 3.3e-6, CoreML fp16 misses the absolute 1e-2 limit. TC61–TC63 added |
 | 2026-12-30 | Plan rev 3 approval | approved by @claudiu-decean | in-session approval of D10–D16 and the AC8.2 change (fp16: 2% relative; fp32: 1e-2 absolute) |
 | 2026-12-30 | Build T4 (#6) | green, one check open | `make lint typecheck test build audit` green: 145 passed, coverage 99%. TC55 for real SigLIP2 passed; a 5-step MPS run (16-mixed) with real SigLIP2 completed. TC55 for DINOv3 was skipped: no HF access yet, and the gated-access error was confirmed against the real repo. nuScenes-mini is in `data/nuscenes` |
+| 2026-12-30 | Build T5.1, T5.2, T5.4 (#7) | green | nuScenes reader, transforms and download script. On the real `v1.0-mini`: 1944 train and 480 val images, split by scene, 448×256 batches |
+| 2026-12-30 | Build T5.3 (#7) | green | `image_folder` dataset and `waymo` stub; #7 complete |
 | 2026-12-30 | Build T8 (#10) | green | 158 tests passed, coverage 99%. CLI on a real-size `convnext_tiny` student trained for 5 steps with SigLIP2: ONNX abs 2.9e-6; CoreML fp16 rel 0.97% (limit 2%); CoreML fp32 abs 9.2e-6 |
 
 ## Decisions
+- 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.
 - 2026-12-30: Public repo `claudiu-decean/omni_vision`. The `main` ruleset requires a PR, linear history and the checks `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, with **0 required approvals** because the owner is the only maintainer (user's choice).
 - 2026-12-30: Python pinned to 3.12 (`.python-version`, `requires-python <3.14`) because PyTorch wheels lag new Python versions.
 - 2026-12-30: The stack-coverage check was skipped because `meta-stack-skill` and `stack-python` are not installed. The factory python template was followed instead.

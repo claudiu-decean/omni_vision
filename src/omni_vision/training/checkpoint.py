@@ -31,6 +31,8 @@ def load_student(path: str | Path) -> LoadedStudent:
     path = Path(path)
     if not path.is_file():
         raise ConfigError(f"checkpoint not found: {path}")
+    # The rule flags every torch.load; weights_only=True refuses pickled code (design D11).
+    # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
     ckpt = torch.load(path, map_location="cpu", weights_only=True)
     missing = [k for k in ("hyper_parameters", TEACHER_DIMS, "state_dict") if k not in ckpt]
     if missing:

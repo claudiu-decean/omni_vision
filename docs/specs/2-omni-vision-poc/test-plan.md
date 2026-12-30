@@ -33,15 +33,15 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC25 | AC4.3 | unit | test_auto_prefers_cuda_then_mps_then_cpu_and_logs | tests/unit/test_device.py | green |
 | TC26 | AC4.4 | e2e (manual) | make train-poc on M6 with nuScenes-mini, 1 epoch | n/a (evidence in status.md) | planned |
 | TC27 | AC4.4 | integration | test_mps_smoke_train_steps (marker mps) | tests/integration/test_mps_smoke.py | green |
-| TC28 | AC5.1 | integration | test_nuscenes_yields_only_camera_keyframes | tests/integration/test_nuscenes.py | planned |
-| TC29 | AC5.1 | integration | test_nuscenes_camera_filter_configurable | tests/integration/test_nuscenes.py | planned |
-| TC30 | AC5.1 | integration | test_nuscenes_split_scene_disjoint | tests/integration/test_nuscenes.py | planned |
-| TC31 | AC5.2 | integration | test_nuscenes_meta_fields_present | tests/integration/test_nuscenes.py | planned |
-| TC32 | AC5.3 | integration | test_nuscenes_missing_root_error_shows_layout_and_script | tests/integration/test_nuscenes.py | planned |
-| TC33 | AC5.4 | integration | test_image_folder_yields_images_and_empty_raises | tests/integration/test_image_folder.py | planned |
-| TC34 | AC5.4 | unit | test_transforms_output_448x256_in_unit_range | tests/unit/test_transforms.py | planned |
-| TC35 | AC5.5 | unit | test_waymo_stub_not_implemented_points_to_adapter | tests/unit/test_waymo_stub.py | planned |
-| TC36 | AC5.6 | integration | test_download_script_without_creds_exits_nonzero_with_instructions | tests/integration/test_download_script.py | planned |
+| TC28 | AC5.1 | integration | test_nuscenes_yields_only_camera_keyframes | tests/integration/test_nuscenes.py | green |
+| TC29 | AC5.1 | integration | test_nuscenes_camera_filter_configurable | tests/integration/test_nuscenes.py | green |
+| TC30 | AC5.1 | integration | test_nuscenes_split_scene_disjoint | tests/integration/test_nuscenes.py | green |
+| TC31 | AC5.2 | integration | test_nuscenes_meta_fields_present | tests/integration/test_nuscenes.py | green |
+| TC32 | AC5.3 | integration | test_nuscenes_missing_root_error_shows_layout_and_script | tests/integration/test_nuscenes.py | green |
+| TC33 | AC5.4 | integration | test_image_folder_yields_images_and_empty_raises | tests/integration/test_image_folder.py | green |
+| TC34 | AC5.4 | unit | test_transforms_output_448x256_in_unit_range | tests/unit/test_transforms.py | green |
+| TC35 | AC5.5 | unit | test_waymo_stub_not_implemented_points_to_adapter | tests/unit/test_waymo_stub.py | green |
+| TC36 | AC5.6 | integration | test_download_script_without_creds_exits_nonzero_with_instructions | tests/integration/test_download_script.py | green |
 | TC37 | AC6.1 | integration | test_mlflow_run_has_config_sha_losses_ckpt_pca | tests/integration/test_tracking.py | planned |
 | TC38 | AC6.2 | unit | test_wandb_without_key_forces_offline | tests/unit/test_loggers.py | planned |
 | TC39 | AC6.3 | integration | test_logger_none_writes_nothing | tests/integration/test_tracking.py | planned |
