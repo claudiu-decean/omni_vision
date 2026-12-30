@@ -13,17 +13,17 @@ from torch.utils.data import DataLoader, Dataset
 from omni_vision.cache.reader import TeacherCache, WithTeacherTargets
 from omni_vision.components import build
 from omni_vision.core.errors import ConfigError
-from omni_vision.core.types import META, Batch
+from omni_vision.core.types import LIST_KEYS, Batch
 
 _LOADER_KEYS = ("batch_size", "num_workers")
 
 
 def collate(samples: Sequence[Mapping[str, Any]]) -> Batch:
-    """Stack tensors per key; ``meta`` becomes a list of per-sample dicts."""
+    """Stack tensors per key; keys in ``LIST_KEYS`` become lists with one entry per sample."""
     out: Batch = {}
     for key in samples[0]:
         values = [s[key] for s in samples]
-        out[key] = values if key == META else torch.stack(values)
+        out[key] = values if key in LIST_KEYS else torch.stack(values)
     return out
 
 

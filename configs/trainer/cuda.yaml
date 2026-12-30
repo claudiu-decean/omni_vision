@@ -1,6 +1,7 @@
 # NVIDIA: strategy auto becomes DDP with more than one GPU.
 # Lightning Trainer kwargs, plus omni-vision-only keys that the device layer pops before
-# building the Trainer: batch_size (default data.batch_size for this hardware), compile, env.
+# building the Trainer: batch_size (default data.batch_size for this hardware), compile, env,
+# monitor, monitor_mode.
 accelerator: gpu
 devices: auto
 strategy: auto
@@ -11,4 +12,6 @@ gradient_clip_val: 1.0
 accumulate_grad_batches: 1
 batch_size: 64
 compile: false
+monitor: val/loss  # best.ckpt is chosen by this metric
+monitor_mode: min  # min | max
 env: {}

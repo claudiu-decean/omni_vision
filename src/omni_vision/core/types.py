@@ -18,6 +18,10 @@ ModelOutput = dict[str, TaskOutput]  # keyed by task name
 
 IMAGE = "image"
 META = "meta"
+BOXES_3D = "boxes_3d"
+LABELS_3D = "labels_3d"
+# Kept as one entry per sample, because their lengths differ or they are not tensors.
+LIST_KEYS = frozenset({META, BOXES_3D, LABELS_3D})
 
 
 def teacher_key(teacher: str, kind: str) -> str:

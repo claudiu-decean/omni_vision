@@ -18,15 +18,16 @@ from omni_vision.utils.device import DeviceChoice, trainer_kwargs
 
 
 def checkpoint_callback(trainer_cfg: Mapping[str, Any], out_dir: Path) -> ModelCheckpoint:
-    """Save ``best.ckpt`` (lowest ``val/loss``) and ``last.ckpt``.
+    """Save ``last.ckpt``, and ``best.ckpt`` by ``monitor`` (default: the lowest ``val/loss``).
 
-    Without validation there is no ``val/loss``, so both are the latest checkpoint.
+    Without validation there is no metric, so both are the latest checkpoint.
     """
     validates = trainer_cfg.get("limit_val_batches") != 0
     return ModelCheckpoint(
         dirpath=out_dir / "checkpoints",
         filename="best",
-        monitor="val/loss" if validates else None,
+        monitor=str(trainer_cfg.get("monitor", "val/loss")) if validates else None,
+        mode=str(trainer_cfg.get("monitor_mode", "min")),
         save_top_k=1,
         save_last=True,
         auto_insert_metric_name=False,

@@ -13,8 +13,11 @@
 | 2026-12-30 | Specify | approved by @claudiu-decean | in-session approval; Q1–Q4 resolved |
 | 2026-12-30 | Design | approved by @claudiu-decean | in-session approval, including `scipy`; ADR-0005 and ADR-0006 Accepted |
 | 2026-12-30 | Test plan, Plan | drafted | test-plan.md, tasks.md |
+| 2026-12-30 | Issue | created | epic #36, sub-issues #37–#47; plan merged in #48 |
+| 2026-12-30 | Build T1 (#37) | green | `make lint typecheck test build`: 239 passed, coverage 99%. The first-step distillation loss is unchanged, and a real checkpoint from the PoC rehearsal gives bit-identical outputs |
 
 ## Decisions
+- 2026-12-30: The image encoder contract fixes the strides at 4, 8, 16 and 32. `timm_image` now takes the last four stages of a backbone: `resnet18` also has a stride-2 stage, so the fixed indices 0–3 would have fed the neck the wrong maps without an error. ConvNeXt is unaffected.
 - 2026-12-30: BEVFormer v2, not v1 (requested by @claudiu-decean).
 - 2026-12-30: The spec, design, test plan and tasks were drafted together, because `/plan` was requested before a spec existed. Both were approved before any issue, branch or code.
 

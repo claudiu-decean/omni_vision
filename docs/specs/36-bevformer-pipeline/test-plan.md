@@ -21,8 +21,8 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC13 | AC1.8 | unit | test_different_val_splits_fail_before_training | tests/unit/test_pipeline.py | planned |
 | TC14 | AC2.1 | integration | test_swapping_bev_encoder_in_config_trains | tests/integration/test_detector_train.py | planned |
 | TC15 | AC2.2 | contract | test_every_registered_component_meets_its_contract | tests/contracts/ | planned |
-| TC16 | AC2.3 | unit | test_contract_violation_names_config_path_and_attribute | tests/unit/test_contracts.py | planned |
-| TC17 | AC2.4 | unit | test_non_timm_encoder_and_resnet18_build_and_run | tests/unit/test_omni_model.py | planned |
+| TC16 | AC2.3 | unit | test_contract_violation_names_config_path_and_attribute | tests/unit/test_contracts.py | green |
+| TC17 | AC2.4 | unit | test_non_timm_encoder_and_resnet18_build_and_run | tests/unit/test_omni_model.py | green |
 | TC18 | AC2.5 | integration | test_removing_perspective_task_drops_head_and_loss | tests/integration/test_detector_train.py | planned |
 | TC19 | AC3.1 | integration | test_multiview_sample_keys_and_shapes | tests/integration/test_nuscenes_multiview.py | planned |
 | TC20 | AC3.2 | unit | test_projection_known_answer_after_resize_and_crop | tests/unit/test_geometry.py | planned |
@@ -31,7 +31,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC23 | AC3.4 | integration | test_boxes_ten_classes_ego_frame_and_velocity | tests/integration/test_nuscenes_multiview.py | planned |
 | TC24 | AC3.5 | integration | test_scene_start_history_is_invalid_not_other_scene | tests/integration/test_nuscenes_multiview.py | planned |
 | TC25 | AC3.6 | integration | test_missing_annotation_table_shows_layout | tests/integration/test_nuscenes_multiview.py | planned |
-| TC26 | AC3.7 | integration | existing PoC suite, plus test_poc_first_step_loss_unchanged | tests/integration/test_train_cli.py | planned |
+| TC26 | AC3.7 | unit + integration | existing PoC suite, plus test_poc_first_step_loss_unchanged | tests/unit/test_lightning_module.py | green |
 | TC27 | AC4.1 | unit | test_detector_output_shapes_per_layer | tests/unit/test_detect_3d.py | planned |
 | TC28 | AC4.1 | unit | test_box_encode_decode_round_trip | tests/unit/test_boxes.py | planned |
 | TC29 | AC4.1 | unit | test_deformable_sampling_known_values_and_masking | tests/unit/test_deformable.py | planned |

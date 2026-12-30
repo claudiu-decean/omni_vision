@@ -61,3 +61,10 @@ def test_datamodule_batch_size_override() -> None:
 def test_datamodule_rejects_bad_config() -> None:
     with pytest.raises(ConfigError, match="batch_size"):
         OmniDataModule({**CFG, "batch_size": 0})
+
+
+def test_collate_keeps_box_lists_of_different_lengths() -> None:
+    samples = [{"boxes_3d": torch.zeros(n, 9), "labels_3d": torch.zeros(n)} for n in (2, 0)]
+    batch = collate(samples)
+    assert [len(b) for b in batch["boxes_3d"]] == [2, 0]
+    assert [len(b) for b in batch["labels_3d"]] == [2, 0]

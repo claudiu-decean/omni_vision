@@ -1,4 +1,5 @@
 import math
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -6,10 +7,15 @@ import lightning as pl
 import pytest
 import torch
 from omegaconf import OmegaConf
+from torch import Tensor, nn
 
+from omni_vision.cli.train import train
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError
+from omni_vision.core.registry import REGISTRY
+from omni_vision.core.types import Batch, Features, TaskOutput, TeacherOutput
 from omni_vision.data.datamodule import OmniDataModule
+from omni_vision.tasks.base import Task
 from omni_vision.training.module import OmniLightningModule, mem_gb
 from omni_vision.training.optim import warmup_cosine
 
@@ -159,3 +165,50 @@ def test_mem_gb_by_device(monkeypatch: pytest.MonkeyPatch) -> None:
     assert mem_gb(torch.device("cuda")) == pytest.approx(2.0)
     assert mem_gb(torch.device("mps")) == pytest.approx(3.0)
     assert mem_gb(torch.device("cpu")) is None
+
+
+def test_poc_first_step_loss_unchanged(tiny_overrides: list[str]) -> None:  # TC26
+    """Values recorded at 075947f: changes for the detector must not alter distillation."""
+    cfg = _cfg(tiny_overrides)
+    pl.seed_everything(42, verbose=False)
+    _, logs = OmniLightningModule(cfg).compute_losses(_batch(cfg), "train")
+    assert float(logs["train/loss"]) == pytest.approx(4.639592, rel=1e-3)
+    assert float(logs["train/distill_dinov3/dense_cos"]) == pytest.approx(1.027842, rel=1e-3)
+    assert float(logs["train/distill_siglip2/summary_l1"]) == pytest.approx(0.386777, rel=1e-3)
+
+
+class MeanTask(Task):
+    """A task without a teacher: its target comes from the batch."""
+
+    def __init__(self, **_: Any) -> None:
+        super().__init__("mean", ("image",))
+        self.scale = nn.Parameter(torch.zeros(()))
+
+    def forward(self, f: Features) -> TaskOutput:
+        return {"mean": self.scale * f.summary.mean(dim=1)}
+
+    def targets(self, batch: Batch, teachers: Mapping[str, TeacherOutput]) -> Tensor:
+        target: Tensor = batch["image"].mean(dim=(1, 2, 3))
+        return target
+
+    def loss(self, out: TaskOutput, target: Tensor) -> dict[str, Tensor]:
+        return {"loss": (out["mean"] - target).square().mean()}
+
+    def metrics(self, out: TaskOutput, target: Tensor) -> dict[str, Tensor]:
+        return {}
+
+
+def test_task_without_teacher_trains_next_to_distillation(
+    tiny_overrides: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(REGISTRY._items["task"], "mean", MeanTask)
+    extra = ["+tasks.mean.name=mean", "~tasks.distill_siglip2", "pca_images=1"]
+    cfg = compose([*tiny_overrides, *extra, "trainer.max_epochs=1"])
+    _, trainer = train(cfg, tmp_path)
+    assert trainer.callback_metrics["val/mean/loss"] >= 0
+    assert [p.name for p in (tmp_path / "pca").iterdir()] == ["epoch000-distill_dinov3.png"]
+
+
+def test_task_without_teacher_must_define_targets() -> None:
+    with pytest.raises(ConfigError, match=r"tasks\.boxes has no teacher"):
+        Task("boxes", ("image",)).targets({}, {})

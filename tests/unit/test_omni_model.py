@@ -1,9 +1,11 @@
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 import torch
+from torch import Tensor, nn
 
 from omni_vision.core.errors import ConfigError, MissingModalityError
+from omni_vision.core.registry import REGISTRY
 from omni_vision.models.omni import OmniModel, build_model
 
 TEACHER_DIMS = {"t1": 32, "t2": 24}
@@ -114,3 +116,68 @@ def test_build_model_from_composed_config() -> None:
     )
     model = build_model(cfg.model, cfg.tasks, {"dinov3": 768, "siglip2": 768})
     assert set(model.tasks) == {"distill_dinov3", "distill_siglip2"}
+
+
+class PlainEncoder(nn.Module):
+    """Meets the image encoder contract without inheriting from it."""
+
+    modality = "image"
+    channels: ClassVar[list[int]] = [4, 8, 8, 12]
+    strides: ClassVar[list[int]] = [4, 8, 16, 32]
+    out_channels = 12
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.convs = nn.ModuleList(
+            nn.Conv2d(3, c, s, stride=s) for c, s in zip(self.channels, self.strides, strict=True)
+        )
+
+    def forward(self, x: Tensor) -> list[Tensor]:
+        return [conv(x) for conv in self.convs]
+
+
+def _use_encoder(monkeypatch: pytest.MonkeyPatch, cls: type[nn.Module]) -> dict[str, Any]:
+    monkeypatch.setitem(REGISTRY._items["modality"], "custom", cls)
+    return {**_model_cfg(), "encoders": {"image": {"name": "custom"}}}
+
+
+def test_non_timm_encoder_builds_and_runs(monkeypatch: pytest.MonkeyPatch) -> None:  # TC17
+    model = build_model(_use_encoder(monkeypatch, PlainEncoder), _tasks_cfg(), TEACHER_DIMS)
+    out = model({"image": torch.rand(2, 3, 64, 96)})
+    assert out["distill_t1"]["dense"].shape == (2, 32, 4, 6)
+
+
+def test_resnet18_backbone_builds_and_runs() -> None:  # TC17
+    cfg = _model_cfg()
+    cfg["encoders"]["image"]["model_name"] = "resnet18"
+    out = build_model(cfg, _tasks_cfg(), TEACHER_DIMS)({"image": torch.rand(2, 3, 64, 96)})
+    assert out["distill_t1"]["dense"].shape == (2, 32, 4, 6)
+
+
+@pytest.mark.parametrize(
+    ("attribute", "value"),
+    [("channels", None), ("strides", None), ("strides", [2, 4, 8, 16]), ("channels", [4, 8])],
+)
+def test_contract_violation_names_config_path_and_attribute(  # TC16
+    monkeypatch: pytest.MonkeyPatch, attribute: str, value: Any
+) -> None:
+    broken = type("Broken", (PlainEncoder,), {})
+    monkeypatch.setattr(PlainEncoder, "__init__", nn.Module.__init__)
+    if value is None:
+        monkeypatch.delattr(PlainEncoder, attribute)
+    else:
+        setattr(broken, attribute, value)
+    with pytest.raises(ConfigError, match=rf"model\.encoders\.image.*custom.*{attribute}"):
+        build_model(_use_encoder(monkeypatch, broken), _tasks_cfg(), TEACHER_DIMS)
+
+
+def test_neck_contract_violation_names_config_path(monkeypatch: pytest.MonkeyPatch) -> None:  # TC16
+    class NoSummary(nn.Module):
+        out_channels = 8
+
+        def __init__(self, in_channels: list[int]) -> None:
+            super().__init__()
+
+    monkeypatch.setitem(REGISTRY._items["neck"], "custom", NoSummary)
+    with pytest.raises(ConfigError, match=r"model\.neck.*custom.*summary_channels"):
+        build_model({**_model_cfg(), "neck": {"name": "custom"}}, _tasks_cfg(), TEACHER_DIMS)
