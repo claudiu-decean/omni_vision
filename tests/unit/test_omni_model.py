@@ -210,9 +210,11 @@ class NoTargetTask(Task):
 
 
 class NoLossTask(NoTargetTask):
-    def targets(self, batch: Any, teachers: Any) -> None: ...
+    def targets(self, batch: Any, teachers: Any) -> Any:
+        return None
 
-    def forward(self, f: Any) -> Any: ...
+    def forward(self, f: Any) -> Any:
+        return None
 
 
 class DuckTask(nn.Module):
@@ -227,7 +229,8 @@ class DuckTask(nn.Module):
     def forward(self, f: Any) -> Any:
         return {"mean": f.summary.mean(dim=1)}
 
-    def targets(self, batch: Any, teachers: Any) -> Any: ...
+    def targets(self, batch: Any, teachers: Any) -> Any:
+        return None
 
     def metrics(self, out: Any, target: Any) -> dict[str, Tensor]:
         return {}
