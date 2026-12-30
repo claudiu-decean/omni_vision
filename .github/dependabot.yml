@@ -10,6 +10,13 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Keep omegaconf <2.4: 2.4 pulls hydra-core 1.4.0rc1 (pre-release, GHSA-wf6j-7hvr-gr93).
+      # Drop these once a stable Hydra 1.4 ships (#17).
+      - dependency-name: "omegaconf"
+        versions: [">=2.4"]
+      - dependency-name: "hydra-core"
+        versions: [">=1.4"]
     commit-message:
       prefix: "chore(deps)"
   - package-ecosystem: github-actions
