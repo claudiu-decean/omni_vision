@@ -54,9 +54,9 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC46 | AC8.2 | integration | test_coreml_export_parity_fp16_relative_and_fp32_absolute (skipif not darwin) | tests/integration/test_export.py | green |
 | TC47 | AC8.2 | unit | test_coreml_on_non_darwin_raises | tests/unit/test_export.py | green |
 | TC48 | AC8.3 | integration | test_exported_graph_excludes_teachers | tests/integration/test_export.py | green |
-| TC49 | AC9.1 | integration | test_cache_writes_fp16_shards_and_manifest | tests/integration/test_teacher_cache.py | planned |
-| TC50 | AC9.2 | integration | test_offline_mode_loads_no_teacher_and_matches_online | tests/integration/test_teacher_cache.py | planned |
-| TC51 | AC9.3 | integration | test_cache_manifest_mismatch_or_aug_raises | tests/integration/test_teacher_cache.py | planned |
+| TC49 | AC9.1 | integration | test_cache_writes_fp16_shards_and_manifest | tests/integration/test_teacher_cache.py | green |
+| TC50 | AC9.2 | integration | test_offline_mode_loads_no_teacher_and_matches_online | tests/integration/test_teacher_cache.py | green |
+| TC51 | AC9.3 | integration | test_cache_manifest_mismatch_or_aug_raises | tests/integration/test_teacher_cache.py | green |
 | TC52 | AC10.1 | CI | `make lint typecheck test build` green on ubuntu-latest, network deselected | .github/workflows/ci.yml | green (ci run 52759505370 on main) |
 | TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | planned |
 | TC54 | AC10.3 | unit | test_gated_repo_without_token_raises_actionable_error | tests/unit/test_teachers_hf.py | green |

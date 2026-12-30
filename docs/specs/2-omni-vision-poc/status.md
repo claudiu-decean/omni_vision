@@ -33,6 +33,7 @@
 | 2026-12-30 | Build T6.1, T6.2 (#8) | green | MLflow and W&B loggers, redaction, best and last checkpoints, resume. Real CLI runs passed with MLflow (SQLite) and with W&B 0.32 offline. TC37 waits for the PCA image (T6.4) |
 | 2026-12-30 | Fix: MPS precision | green | AC4.1 changed to `32-true` on MPS, approved by @claudiu-decean (design D17). The earlier 16-bit MPS runs in this log (T3, T4) checked only that training ran, not that weights stayed finite; TC27 now checks that |
 | 2026-12-30 | Build T6.3, T6.4 (#8) | green | Student EMA, PCA images and the loss guard. A 300-step run on real nuScenes images with SigLIP2 wrote PCA images and both checkpoints. The MPS smoke test passed in 12 of 12 fresh processes; #8 complete |
+| 2026-12-30 | Build T9 (#11) | green | Teacher cache. Real nuScenes-mini with SigLIP2 on the M6: 2424 images cached in 96 s (1.6 GB); training at batch 16 rose from 12.1 to 16.4 img/s. Offline and online losses agree within 1e-3 in TC50 |
 
 ## Decisions
 - 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.

@@ -38,4 +38,4 @@ checkpoints/
 data/
 !src/omni_vision/data/
 !configs/data/
-cache/
+/cache/

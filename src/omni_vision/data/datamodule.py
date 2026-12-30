@@ -10,6 +10,7 @@ from lightning import LightningDataModule
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader, Dataset
 
+from omni_vision.cache.reader import TeacherCache, WithTeacherTargets
 from omni_vision.components import build
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import META, Batch
@@ -28,7 +29,11 @@ def collate(samples: Sequence[Mapping[str, Any]]) -> Batch:
 
 class OmniDataModule(LightningDataModule):
     def __init__(
-        self, cfg: Mapping[str, Any], seed: int = 0, batch_size: int | None = None
+        self,
+        cfg: Mapping[str, Any],
+        seed: int = 0,
+        batch_size: int | None = None,
+        cache: TeacherCache | None = None,
     ) -> None:
         super().__init__()
         plain = OmegaConf.to_container(cfg, resolve=True) if isinstance(cfg, DictConfig) else cfg
@@ -37,21 +42,19 @@ class OmniDataModule(LightningDataModule):
         self.num_workers = int(self.cfg.get("num_workers", 0))
         if self.batch_size < 1:
             raise ConfigError(f"data.batch_size must be >= 1, got {self.batch_size}")
-        self.seed = seed
-        self.train_set: Dataset[Any] | None = None
-        self.val_set: Dataset[Any] | None = None
+        self.seed, self.cache = seed, cache
+        self.datasets: dict[str, Dataset[Any]] = {}
 
     def _dataset(self, split: str) -> Dataset[Any]:
         ds_cfg = {k: v for k, v in self.cfg.items() if k not in _LOADER_KEYS}
         ds: Dataset[Any] = build("dataset", ds_cfg, path="data", split=split, seed=self.seed)
-        return ds
+        return ds if self.cache is None else WithTeacherTargets(ds, self.cache)
 
     def setup(self, stage: str | None = None) -> None:
-        if self.train_set is None:
-            self.train_set, self.val_set = self._dataset("train"), self._dataset("val")
+        if not self.datasets:
+            self.datasets = {split: self._dataset(split) for split in ("train", "val")}
 
-    def _loader(self, ds: Dataset[Any] | None, shuffle: bool) -> DataLoader[Batch]:
-        assert ds is not None, "call setup() first"  # noqa: S101 - Lightning calls setup
+    def loader(self, ds: Dataset[Any], shuffle: bool = False) -> DataLoader[Batch]:
         return DataLoader(
             ds,
             batch_size=self.batch_size,
@@ -64,7 +67,7 @@ class OmniDataModule(LightningDataModule):
         )
 
     def train_dataloader(self) -> DataLoader[Batch]:
-        return self._loader(self.train_set, shuffle=True)
+        return self.loader(self.datasets["train"], shuffle=True)
 
     def val_dataloader(self) -> DataLoader[Batch]:
-        return self._loader(self.val_set, shuffle=False)
+        return self.loader(self.datasets["val"])
