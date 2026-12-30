@@ -6,6 +6,7 @@ checkpoints go to ``<run dir>/checkpoints``.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -13,22 +14,42 @@ from typing import Any
 import hydra
 import lightning as pl
 from hydra.core.hydra_config import HydraConfig
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig, OmegaConf, open_dict
 
 from omni_vision.config import CONFIG_DIR, validate
 from omni_vision.data.datamodule import OmniDataModule
 from omni_vision.training.module import OmniLightningModule
 from omni_vision.training.trainer import build_trainer
+from omni_vision.utils.device import DeviceChoice, apply_env, maybe_compile, resolve_device
+
+
+def resolve_run_config(cfg: DictConfig) -> tuple[dict[str, Any], DeviceChoice]:
+    """Validate, pick the device, and resolve the config with the device's values.
+
+    The chosen batch size and precision are written into ``trainer`` before resolving, so
+    ``data.batch_size: ${trainer.batch_size}`` follows the accelerator ``auto`` picked.
+    """
+    validate(cfg)
+    choice = resolve_device(OmegaConf.to_container(cfg.trainer, resolve=True))  # type: ignore[arg-type]
+    cfg = copy.deepcopy(cfg)
+    with open_dict(cfg):
+        cfg.trainer.accelerator = choice.accelerator
+        cfg.trainer.precision = choice.precision
+        cfg.trainer.batch_size = choice.batch_size
+        cfg.trainer.env = choice.env
+    plain: dict[str, Any] = OmegaConf.to_container(cfg, resolve=True)  # type: ignore[assignment]
+    return plain, choice
 
 
 def train(
     cfg: DictConfig, out_dir: Path, callbacks: Sequence[pl.Callback] = ()
 ) -> tuple[OmniLightningModule, pl.Trainer]:
-    validate(cfg)
-    plain: dict[str, Any] = OmegaConf.to_container(cfg, resolve=True)  # type: ignore[assignment]
-    trainer = build_trainer(plain["trainer"], plain["logger"], out_dir, callbacks)
+    plain, device = resolve_run_config(cfg)  # fails fast, before any model is built (AC4.2)
+    apply_env(device.env)
+    trainer = build_trainer(plain["trainer"], plain["logger"], out_dir, device, callbacks)
     pl.seed_everything(int(plain["seed"]), workers=True, verbose=False)
     module = OmniLightningModule(plain)
+    maybe_compile(module.model, enabled=device.compile)
     trainer.fit(module, datamodule=OmniDataModule(plain["data"], seed=int(plain["seed"])))
     return module, trainer
 

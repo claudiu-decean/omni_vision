@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+import torch
 
 # Random-init ConvNeXt-atto student, two seeded tiny_vit teachers, synthetic 64x128 data,
 # CPU trainer, no tracker, no warmup. Nothing is downloaded.
@@ -32,3 +33,13 @@ TINY_OVERRIDES: tuple[str, ...] = (
 @pytest.fixture
 def tiny_overrides() -> list[str]:
     return list(TINY_OVERRIDES)
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Skip tests marked ``mps`` on machines without an Apple GPU."""
+    if torch.backends.mps.is_available():
+        return
+    skip = pytest.mark.skip(reason="needs Apple MPS")
+    for item in items:
+        if "mps" in item.keywords:
+            item.add_marker(skip)

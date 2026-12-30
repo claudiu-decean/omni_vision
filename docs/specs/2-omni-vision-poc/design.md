@@ -220,7 +220,7 @@ Choice: **b**. T3 (device layer) and T6 (tracking) would otherwise edit the same
 - `cpu` gives `32-true`; `mps` gives `16-mixed`; `cuda` gives `bf16-mixed` (AC4.1).
 - `auto` picks CUDA, then MPS, then CPU with `torch.cuda.is_available()` and `torch.backends.mps.is_available()`, and logs the choice (AC4.3).
 - An explicit `mps` or `cuda` that is unavailable raises `AcceleratorUnavailableError`, naming the accelerator and suggesting `trainer=cpu`. It never falls back (AC4.2).
-- `env` (for example `PYTORCH_ENABLE_MPS_FALLBACK=1` from `trainer/mps.yaml`, a spec constraint) is applied to `os.environ` before the trainer starts, and logged. The PyTorch guidance treats the fallback as a development aid, so the MPS smoke test (TC27) also records which ops fell back. If none do, a later change can turn the default off.
+- `env` (for example `PYTORCH_ENABLE_MPS_FALLBACK=1` from `trainer/mps.yaml`, a spec constraint) is applied to `os.environ` before the trainer starts, and logged. **As built (T3):** torch reads `PYTORCH_ENABLE_MPS_FALLBACK` once, when it loads its MPS kernels, so setting it from config has no effect in the same process. `apply_env` therefore warns with the `export` command when it was not set at startup, and `make train` exports it. The PyTorch guidance treats the fallback as a development aid, so the MPS smoke test (TC27) also records which ops fell back. If none do, a later change can turn the default off.
 - `compile: true` wraps the student with `torch.compile` before fit; it stays off by default (gains must be measured).
 
 **D3. Hugging Face teachers.**

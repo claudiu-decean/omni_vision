@@ -22,6 +22,8 @@
 | 2026-12-30 | PR review #14 | resolved | reviewer: request changes (1 Blocker, 3 Major) → all fixed → re-review resolved; 10/10 checks green at 1c24898 |
 | 2026-12-30 | Build T2 (#4) | green | #19, #20, #21 squash-merged; 120 tests, coverage 99%; `ci` run 52759505370 green on `main` at 3e68b3e. Scanner fixes on #20: DataLoader `pin_memory` (Semgrep), side-effect and cyclic imports (CodeQL) resolved with `omni_vision.components`. No agent review on #19–#21 |
 | 2026-12-30 | Plan rev 2 (T3–T10) | proposed | design.md "Revision 2" (D1–D9, new dependencies); tasks.md T3–T10 with test-case IDs; TC60 added; TC52 green. Awaiting approval |
+| 2026-12-30 | Plan rev 2 approval | approved by @claudiu-decean | in-session approval of design Revision 2 and the new dependencies (transformers, mlflow, wandb extra, export extra); #22 merged |
+| 2026-12-30 | Build T3 (#5) | green | `make lint typecheck test build`: 136 passed, coverage 99%; Semgrep clean. TC27 on the M6 MPS: 5 steps at 16-mixed, no ops fell back to CPU (tiny student and teachers) |
 
 ## Decisions
 - 2026-12-30: Public repo `claudiu-decean/omni_vision`. The `main` ruleset requires a PR, linear history and the checks `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, with **0 required approvals** because the owner is the only maintainer (user's choice).
