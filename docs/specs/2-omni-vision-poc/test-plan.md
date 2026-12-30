@@ -38,9 +38,9 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC30 | AC5.1 | integration | test_nuscenes_split_scene_disjoint | tests/integration/test_nuscenes.py | green |
 | TC31 | AC5.2 | integration | test_nuscenes_meta_fields_present | tests/integration/test_nuscenes.py | green |
 | TC32 | AC5.3 | integration | test_nuscenes_missing_root_error_shows_layout_and_script | tests/integration/test_nuscenes.py | green |
-| TC33 | AC5.4 | integration | test_image_folder_yields_images_and_empty_raises | tests/integration/test_image_folder.py | planned |
+| TC33 | AC5.4 | integration | test_image_folder_yields_images_and_empty_raises | tests/integration/test_image_folder.py | green |
 | TC34 | AC5.4 | unit | test_transforms_output_448x256_in_unit_range | tests/unit/test_transforms.py | green |
-| TC35 | AC5.5 | unit | test_waymo_stub_not_implemented_points_to_adapter | tests/unit/test_waymo_stub.py | planned |
+| TC35 | AC5.5 | unit | test_waymo_stub_not_implemented_points_to_adapter | tests/unit/test_waymo_stub.py | green |
 | TC36 | AC5.6 | integration | test_download_script_without_creds_exits_nonzero_with_instructions | tests/integration/test_download_script.py | green |
 | TC37 | AC6.1 | integration | test_mlflow_run_has_config_sha_losses_ckpt_pca | tests/integration/test_tracking.py | planned |
 | TC38 | AC6.2 | unit | test_wandb_without_key_forces_offline | tests/unit/test_loggers.py | planned |
