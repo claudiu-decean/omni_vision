@@ -8,10 +8,10 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 |---|---|---|---|---|---|
 | TC1 | AC1.1 | integration | test_pipeline_two_stages_detector_starts_from_backbone_weights | tests/integration/test_pipeline.py | planned |
 | TC2 | AC1.1 | unit | test_stages_run_in_dependency_order_with_quoted_overrides | tests/unit/test_pipeline.py | planned |
-| TC3 | AC1.2 | unit | test_frozen_encoder_unchanged_no_grad_eval_mode | tests/unit/test_freeze.py | planned |
-| TC4 | AC1.2 | unit | test_frozen_batchnorm_and_droppath_stay_fixed | tests/unit/test_freeze.py | planned |
-| TC5 | AC1.3 | unit | test_unfrozen_encoder_trains_with_backbone_lr | tests/unit/test_freeze.py | planned |
-| TC6 | AC1.1 | unit | test_init_loads_only_named_modules_and_prefers_ema | tests/unit/test_init_from.py | planned |
+| TC3 | AC1.2 | unit | test_frozen_encoder_unchanged_no_grad_eval_mode | tests/unit/test_freeze.py | green |
+| TC4 | AC1.2 | unit | test_frozen_batchnorm_and_droppath_stay_fixed | tests/unit/test_freeze.py | green |
+| TC5 | AC1.3 | unit | test_unfrozen_encoder_trains_with_backbone_lr | tests/unit/test_freeze.py | green |
+| TC6 | AC1.1 | unit | test_init_loads_only_named_modules_and_prefers_ema | tests/unit/test_init_from.py | green |
 | TC7 | AC1.4 | unit | test_existing_ckpt_skips_stage | tests/unit/test_pipeline.py | planned |
 | TC8 | AC1.5 | integration | test_resume_skips_finished_and_continues_from_last | tests/integration/test_pipeline.py | planned |
 | TC9 | AC1.5 | unit | test_resume_with_changed_config_lists_differences | tests/unit/test_pipeline.py | planned |

@@ -159,7 +159,7 @@ freeze: []                                                      # e.g. [encoders
 ```
 - `init` loads only the named modules, strictly, and starts a new optimizer. It cannot be combined with `ckpt_path` (resume) in a fresh stage.
 - `freeze` turns off gradients **and** holds the module in eval mode when `train()` is called. Without that, drop-path (0.1 in stage 1) would stay random, and backbones with batch norm would change their statistics.
-- A frozen encoder runs under `no_grad`, which gives the memory saving measured above. Its parameters are left out of the optimizer.
+- A frozen encoder records no graph, because neither its weights nor the images need gradients; this gives the memory saving measured above. There is no explicit `no_grad`: around a frozen neck it would cut off the encoder's gradients. Frozen parameters are left out of the optimizer.
 
 Only `encoders.image` is transferred by default. The stage 1 neck (`fpn_lite`) has one level, while BEVFormer v2 needs several, so the detector trains its own `fpn` neck.
 

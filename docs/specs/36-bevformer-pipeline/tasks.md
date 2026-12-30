@@ -39,7 +39,7 @@ Boxes keep only the yaw, so on slopes a corner can be up to 0.32 m off. That is 
 ## T3 [P]: `init` and `freeze` in training (covers AC1.2, AC1.3)
 Depends on T1.
 ### T3.1 Freeze
-Module paths, eval mode, `no_grad`, optimizer groups. Tests: TC3, TC4, TC5. Files: `training/freeze.py`, `training/module.py`, `models/omni.py`.
+Module paths, eval mode, no graph for a frozen encoder, optimizer groups. Tests: TC3, TC4, TC5. Files: `models/select.py`, `training/module.py`, `models/omni.py`.
 ### T3.2 Init from a checkpoint
 Tests: TC6. Files: `training/checkpoint.py`, `cli/train.py`, `configs/config.yaml`.
 

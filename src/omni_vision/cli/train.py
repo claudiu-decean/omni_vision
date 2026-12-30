@@ -3,6 +3,8 @@
 Hydra writes the resolved config and the overrides to ``<run dir>/.hydra`` (AC1.3);
 ``best.ckpt`` and ``last.ckpt`` go to ``<run dir>/checkpoints``. Resume with
 ``ckpt_path=<run dir>/checkpoints/last.ckpt``.
+Start a new run from another run's backbone with ``init.ckpt=<path>``, and keep modules fixed
+with ``freeze=[encoders.image]``.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from omni_vision.cache.reader import open_cache
 from omni_vision.config import CONFIG_DIR, validate
 from omni_vision.data.datamodule import OmniDataModule
 from omni_vision.training.callbacks import build_callbacks
+from omni_vision.training.checkpoint import init_modules
 from omni_vision.training.loggers import build_logger, log_run_info
 from omni_vision.training.module import OmniLightningModule
 from omni_vision.training.trainer import build_trainer
@@ -57,6 +60,9 @@ def train(
     trainer = build_trainer(plain["trainer"], logger, out_dir, device, all_callbacks)
     pl.seed_everything(int(plain["seed"]), workers=True, verbose=False)
     module = OmniLightningModule(plain, teacher_dims=cache.dims if cache else None)
+    init = plain["init"]
+    if init["ckpt"]:
+        init_modules(module.model, init["ckpt"], init["modules"], init["weights"])
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)
     trainer.fit(

@@ -12,6 +12,8 @@ from omegaconf import DictConfig
 
 from omni_vision.core.errors import ConfigError
 
+INIT_WEIGHTS = ("auto", "ema", "raw")
+
 _HERE = Path(__file__).resolve().parent
 # Wheel installs ship the tree inside the package; a source checkout uses <repo>/configs.
 # Note: hatch's editable install also copies a snapshot to site-packages/omni_vision/configs,
@@ -45,8 +47,35 @@ def active_teachers(cfg: Mapping[str, Any] | DictConfig) -> list[str]:
     return sorted({str(t["teacher"]) for t in cfg["tasks"].values() if "teacher" in t})
 
 
+def _check_names(key: str, value: Any) -> None:
+    if isinstance(value, str) or not isinstance(value, Sequence):
+        raise ConfigError(
+            f"{key} must be a list of module paths, such as [encoders.image], got {value!r}"
+        )
+
+
+def _validate_init(cfg: DictConfig) -> None:
+    init = cfg.get("init") or {}
+    if not init.get("ckpt"):
+        return
+    if cfg.get("ckpt_path"):
+        raise ConfigError(
+            "init.ckpt starts a new run and ckpt_path resumes one; set only one of them. "
+            "A resumed run already has its weights."
+        )
+    if init["weights"] not in INIT_WEIGHTS:
+        raise ConfigError(
+            f"init.weights is '{init['weights']}'. Available: {', '.join(INIT_WEIGHTS)}"
+        )
+    _check_names("init.modules", init["modules"])
+    if not init["modules"]:
+        raise ConfigError("init.modules is empty, so init.ckpt would have no effect")
+
+
 def validate(cfg: DictConfig) -> None:
     """Cross-field checks Hydra cannot express. Raises ConfigError."""
+    _check_names("freeze", cfg.get("freeze") or [])
+    _validate_init(cfg)
     for group in ("teachers", "tasks"):
         for key, node in cfg.get(group, {}).items():
             if not isinstance(node, Mapping):

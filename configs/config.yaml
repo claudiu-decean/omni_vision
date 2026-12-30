@@ -18,6 +18,13 @@ seed: 42
 output_dir: outputs
 ckpt_path: null  # resume from this checkpoint, e.g. <run dir>/checkpoints/last.ckpt
 
+# Start some modules from another run's checkpoint, with a new optimizer.
+init:
+  ckpt: null  # e.g. <run dir>/checkpoints/best.ckpt
+  weights: auto  # auto: the averaged (EMA) weights if the checkpoint has them | ema | raw
+  modules: [encoders.image]
+freeze: []  # modules to keep fixed, e.g. [encoders.image]
+
 ema_decay: null  # e.g. 0.999: also keep an average of the student's weights and validate on it
 pca_images: 4    # validation samples to draw as teacher/student feature images; 0 turns it off
 

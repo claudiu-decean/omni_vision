@@ -40,6 +40,8 @@ Useful overrides, passed as `make train-poc ARGS="..."`:
 | Train without DINOv3 | `~teachers.dinov3 ~tasks.distill_dinov3` |
 | Choose the hardware | `trainer=mps`, `trainer=cuda` or `trainer=cpu` (default: best available) |
 | Resume a run | `ckpt_path=<run dir>/checkpoints/last.ckpt` |
+| Start from another run's backbone | `init.ckpt=<run dir>/checkpoints/best.ckpt` (other modules: `"init.modules=[encoders.image,neck]"`) |
+| Keep modules fixed | `"freeze=[encoders.image]"` |
 | Use W&B, or no tracker | `logger=wandb` (needs the `wandb` extra) or `logger=none` |
 
 **Faster training:** run the teachers once and reuse their features. This trains without
