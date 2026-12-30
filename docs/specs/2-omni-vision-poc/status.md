@@ -20,6 +20,8 @@
 | 2026-12-30 | Build T1 (#3) | green | `make lint typecheck test build`: 34 passed, coverage 100%, wheel ships configs |
 | 2026-12-30 | Self-verify T1 | green | pip-audit (setuptools floor; Pillow CVE ignored, tracked in #13), Semgrep clean after the cooldown fix, dependency-review allowlist |
 | 2026-12-30 | PR review #14 | resolved | reviewer: request changes (1 Blocker, 3 Major) → all fixed → re-review resolved; 10/10 checks green at 1c24898 |
+| 2026-12-30 | Build T2 (#4) | green | #19, #20, #21 squash-merged; 120 tests, coverage 99%; `ci` run 52759505370 green on `main` at 3e68b3e. Scanner fixes on #20: DataLoader `pin_memory` (Semgrep), side-effect and cyclic imports (CodeQL) resolved with `omni_vision.components`. No agent review on #19–#21 |
+| 2026-12-30 | Plan rev 2 (T3–T10) | proposed | design.md "Revision 2" (D1–D9, new dependencies); tasks.md T3–T10 with test-case IDs; TC60 added; TC52 green. Awaiting approval |
 
 ## Decisions
 - 2026-12-30: Public repo `claudiu-decean/omni_vision`. The `main` ruleset requires a PR, linear history and the checks `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, with **0 required approvals** because the owner is the only maintainer (user's choice).
@@ -31,10 +33,16 @@
 
 - 2026-12-30: PR #14 review fixes. Makefile `RUN := uv run --extra $(TORCH)`. CUDA extra is now `cu132`; omegaconf is capped below 2.4. Registry errors carry the config path, nested `_target_` keys are rejected, and configs are converted to plain containers. `validate()` and `active_teachers()` added. All trainer options share the same keys and carry `batch_size`.
 
+- 2026-12-30: Built-in components register through `omni_vision.components`; `core.registry` knows none (CodeQL: unused and cyclic imports).
+- 2026-12-30: From T3 on, one PR at a time from `main` (no stacked PRs); T2's stacked PRs needed retargets after each squash merge.
+- 2026-12-30: Dependabot ignores `omegaconf>=2.4` and `hydra-core>=1.4` until a stable Hydra 1.4 (#17, #18).
+
 ## Open questions / risks
 - See spec Q1–Q4.
 - Risk: DINOv3 is gated, so CI must never download it (tiny random teachers in tests).
 
 ## Follow-ups (out of scope)
+- Release PR #15 gets no checks: release-please opens it with `GITHUB_TOKEN`. Needs a PAT or GitHub App token in `.github/workflows/` (needs approval).
+- `logger=none` is required for training until T6 (#8).
 - A real CUDA verification run on a cloud GPU (AC4.1 for CUDA).
 - Detection and planning heads, a lidar encoder and a Waymo loader go in later specs.

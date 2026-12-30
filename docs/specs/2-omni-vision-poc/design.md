@@ -196,3 +196,73 @@ configs/{model,teachers,tasks,data,trainer,logger,optim,eval,experiment}/*.yaml
 - **The SigLIP2 fixed-resolution model at 448×256** relies on position-embedding interpolation, which may degrade the teacher's quality. Mitigation: a config switch to the NaFlex variant (`google/siglip2-base-patch16-naflex`) or to 256×256 for SigLIP only, with the student's dense map resized (AC3.4).
 - **HF API drift** for the DINOv3 and SigLIP2 classes. Mitigation: pin the minimum `transformers` version and pin model revisions in config.
 - **CUDA not verified on real hardware** until the cloud-GPU follow-up.
+
+## Revision 2 (2026-12-30): remaining work T3–T10
+**Status:** Proposed, awaiting approval. The approved design above still holds. This section records what T1 and T2 changed, and the decisions the remaining sub-issues need.
+
+### What T1 and T2 changed
+| Area | As built | Effect on T3–T10 |
+|---|---|---|
+| Built-in components | `omni_vision.components` imports every built-in and re-exports `build`, `available` and `build_teachers`. `core.registry` knows no components (CodeQL flagged both unused side-effect imports and cyclic imports). | Each new component (`dinov3`, `siglip2`, `nuscenes`, `image_folder`, `waymo`) is added to `components.BUILTINS`. Code that builds components imports from `omni_vision.components`, never from a module that `components` imports. |
+| Teachers in checkpoints | Teachers are submodules of `OmniLightningModule`, but `on_save_checkpoint` drops `teachers.*` and `strict_loading=False`. | Eval (T7) and export (T8) rebuild the student from `hyper_parameters` and load the `model.*` keys only. Teachers come from config, never from a checkpoint. |
+| Trainer and logger | `training/trainer.py` drops `batch_size`, `compile` and `env` from the trainer config and maps `precision: auto` to Lightning's default. `build_logger` accepts only `none`. | T3 replaces the device handling; T6 replaces the logger. |
+| Observability | `training_step` already logs `lr`, `throughput_img_s` and `mem_gb` (CUDA peak, MPS current). | T6.3 adds the TC58 assertions and the non-finite-loss guard rather than a new callback. |
+| Teacher provider | `TeacherProvider` has `online` and `offline` modes; offline reads `teacher/<name>/{summary,dense}` from the batch. | T9 adds the cache reader, the manifest check and the augmentation guard around it. |
+| Test warnings | pytest turns warnings into errors, except Lightning's `PossibleUserWarning` and its deprecated-`LeafSpec` `FutureWarning`. | New third-party warnings get a narrow, commented filter; our own code must not warn. |
+
+### Decisions for the remaining work
+**D1. Logger factory in its own module (`training/loggers.py`).**
+Options: (a) extend `training/trainer.py`; (b) move `build_logger` to `training/loggers.py`.
+Choice: **b**. T3 (device layer) and T6 (tracking) would otherwise edit the same function, which blocks running them in parallel. Reversible: it is one import.
+
+**D2. Device layer (`utils/device.py`).**
+`resolve_device(trainer_cfg) -> DeviceChoice(accelerator, precision, env, batch_size)` runs **before** the model is built (AC4.2):
+- `cpu` gives `32-true`; `mps` gives `16-mixed`; `cuda` gives `bf16-mixed` (AC4.1).
+- `auto` picks CUDA, then MPS, then CPU with `torch.cuda.is_available()` and `torch.backends.mps.is_available()`, and logs the choice (AC4.3).
+- An explicit `mps` or `cuda` that is unavailable raises `AcceleratorUnavailableError`, naming the accelerator and suggesting `trainer=cpu`. It never falls back (AC4.2).
+- `env` (for example `PYTORCH_ENABLE_MPS_FALLBACK=1` from `trainer/mps.yaml`, a spec constraint) is applied to `os.environ` before the trainer starts, and logged. The PyTorch guidance treats the fallback as a development aid, so the MPS smoke test (TC27) also records which ops fell back. If none do, a later change can turn the default off.
+- `compile: true` wraps the student with `torch.compile` before fit; it stays off by default (gains must be measured).
+
+**D3. Hugging Face teachers.**
+Options: (a) `transformers` `AutoModel` with a pinned `revision` and `trust_remote_code=False`; (b) timm or torch.hub ports of DINOv3 and SigLIP2.
+Choice: **a**. It is the official distribution of both models, and the spec already lists `transformers`. DINOv3 needs `transformers>=4.56`. Unit tests build tiny random models from `DINOv3ViTConfig` and `SiglipConfig`, so no download happens. `GatedRepoError`, HTTP 401 and `LocalEntryNotFoundError` map to `TeacherAccessError` with the licence URL and `export HF_TOKEN=…` (AC10.3).
+
+**D4. Export through `torch.export`.**
+Options: (a) `torch.onnx.export` with the TorchScript tracer; (b) `torch.export.export(ExportWrapper)` then `torch.onnx.export(..., dynamo=True)` for ONNX and `coremltools.convert(exported_program)` for CoreML.
+Choice: **b**. TorchScript has been deprecated since PyTorch 2.10, and both converters accept an `ExportedProgram`. `ExportWrapper(OmniModel)` takes `image [1,3,256,448]` in [0,1] and returns a flat tuple ordered as `<task>.summary, <task>.dense`, so the graph holds only the student, neck and heads (AC8.3).
+**Risk:** ConvNeXt's channels-last LayerNorm and bilinear interpolation are the ops most likely to fail conversion. This is the least certain work left, so T8.1 starts with an export spike on `convnext_atto`.
+
+**D5. Tracking.**
+- MLflow is the default logger (`lightning.pytorch.loggers.MLFlowLogger`). The run records the resolved config (redacted), the git SHA and package versions.
+- W&B is an optional extra. Without `WANDB_API_KEY` it forces `WANDB_MODE=offline` and logs a warning (AC6.2).
+- `none` writes nothing (AC6.3).
+- `ModelCheckpoint` saves `best` (on `val/loss`) and `last`, and `ckpt_path=` resumes (AC6.4).
+- Redaction replaces the values of keys matching `*token*`, `*key*`, `*secret*` or `*password*` with `***` before any config reaches a tracker or file (TC56).
+
+**D6. Images without matplotlib.**
+PCA images (T6.3, T7.3) project features to 3 channels with `torch.pca_lowrank` and write PNGs with Pillow, which is already installed through torchvision. That avoids a plotting dependency.
+
+**D7. Teacher cache format.**
+`safetensors` shards (already installed through timm and transformers), fp16, keyed `<sample_token>:<camera>`. The manifest is JSON. Offline mode with `data.augment=true` is refused (AC9.3), because cached features match only the un-augmented view.
+
+**D8. Non-finite loss guard.**
+`training_step` raises `FloatingPointError` naming the task and component when the total loss is not finite. Lightning stops the run, and the last checkpoint stays valid (TC60).
+
+**D9. One PR at a time from `main`.**
+T2 used stacked PRs, which needed retargets and rebases after each squash merge. From T3 on, each PR branches from an up-to-date `main` and merges before the next one starts. A sub-issue over about 400 lines ships as 2–3 sequential PRs, all `Part of #n` except the last, which says `Closes #n`.
+
+### New dependencies (approval needed, per AGENTS.md)
+| Package | Where | Why | Licence | Notes |
+|---|---|---|---|---|
+| `transformers>=4.56` | core | DINOv3 and SigLIP2 teachers (T4); already a spec constraint | Apache-2.0 | Large, actively maintained by Hugging Face; pin revisions in config |
+| `mlflow` | core | default tracker (T6, AC6.1) | Apache-2.0 | Heavy (SQLAlchemy, Alembic, Flask). `mlflow-skinny` lacks the SQLite store our default URI uses |
+| `wandb` | extra `wandb` | optional tracker (AC6.2) | MIT | Not installed by default |
+| `onnx`, `onnxscript`, `onnxruntime` | extra `export` | ONNX export and parity check (T8) | Apache-2.0 / MIT | `onnxscript` is required by the `dynamo=True` exporter |
+| `coremltools` | extra `export` | CoreML export (T8, AC8.2) | BSD-3-Clause | Parity test runs only on macOS |
+
+`make setup` installs the `export` extra, so CI runs the ONNX parity test with no workflow change. The CoreML test is skipped on Linux.
+
+### Risks added
+- **`transformers` API drift for DINOv3 and SigLIP2.** Mitigation: minimum version pin, pinned model revisions, tiny-config unit tests, and the `network` test TC55 run locally before T10.
+- **MLflow's dependency tree** may bring new pip-audit or dependency-review findings. Mitigation: triage them in T6, and fall back to `mlflow-skinny` with a file store if the tree cannot be made clean.
+- **Export parity on CoreML fp16** may exceed 1e-2 for dense outputs. Mitigation: compare in fp32 compute precision first, and record the measured error.
