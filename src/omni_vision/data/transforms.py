@@ -24,7 +24,8 @@ def _cover_size(image_hw: tuple[int, int], size: tuple[int, int]) -> tuple[int, 
 def eval_image_matrix(image_hw: tuple[int, int], size: tuple[int, int]) -> Tensor:
     """``[4, 4]`` float64 matrix from full-size to transformed pixels, without augmentation.
 
-    It applies to ``(u * depth, v * depth, depth, 1)``. Pixel centers have integer coordinates.
+    It applies to ``(u * depth, v * depth, depth, 1)``. Pixel centers have integer coordinates,
+    so ``grid_sample(align_corners=False)`` needs ``(u + 0.5) / W * 2 - 1``.
     """
     (ih, iw), (h, w) = image_hw, size
     rh, rw = _cover_size(image_hw, size)

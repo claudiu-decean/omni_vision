@@ -56,10 +56,17 @@ def test_box_corners_put_length_along_the_heading() -> None:
     ("category", "name"),
     [
         ("vehicle.car", "car"),
+        ("vehicle.truck", "truck"),
         ("vehicle.bus.bendy", "bus"),
         ("vehicle.bus.rigid", "bus"),
+        ("vehicle.trailer", "trailer"),
         ("vehicle.construction", "construction_vehicle"),
+        ("human.pedestrian.adult", "pedestrian"),
+        ("human.pedestrian.child", "pedestrian"),
+        ("human.pedestrian.construction_worker", "pedestrian"),
         ("human.pedestrian.police_officer", "pedestrian"),
+        ("vehicle.motorcycle", "motorcycle"),
+        ("vehicle.bicycle", "bicycle"),
         ("movable_object.trafficcone", "traffic_cone"),
         ("movable_object.barrier", "barrier"),
         ("human.pedestrian.stroller", None),
@@ -70,4 +77,8 @@ def test_box_corners_put_length_along_the_heading() -> None:
 def test_categories_map_to_the_ten_detection_classes(category: str, name: str | None) -> None:
     label = detection_label(category)
     assert (None if label is None else DETECTION_CLASSES[label]) == name
-    assert len(DETECTION_CLASSES) == 10
+
+
+def test_class_order_is_the_devkit_order() -> None:
+    names = "car truck bus trailer construction_vehicle pedestrian motorcycle bicycle"
+    assert (*names.split(), "traffic_cone", "barrier") == DETECTION_CLASSES

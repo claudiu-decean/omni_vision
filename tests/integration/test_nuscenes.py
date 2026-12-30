@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -55,6 +56,18 @@ def test_official_split_mini_and_trainval_counts(  # TC22
     assert (len(full["train"]), len(full["val"])) == (700, 150)
     for split in (mini, full):
         assert not split["train"] & split["val"]
+    # Checksums of the devkit's lists, so an edited scene list cannot go unnoticed.
+    checksums = {
+        hashlib.sha256("\n".join(sorted(scenes)).encode()).hexdigest()[:16]
+        for split in (mini, full)
+        for scenes in split.values()
+    }
+    assert checksums == {
+        "c849f160715c4c6f",
+        "12657200a28a6a68",
+        "182d90e54953d7b0",
+        "9c6d87239035bbd3",
+    }
 
     _rename_scenes(fake_nuscenes, ["scene-0103", "scene-0061", "scene-0916"])
     scenes = {

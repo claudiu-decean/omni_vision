@@ -17,7 +17,8 @@ MIN_DEPTH = 1e-5
 
 def quaternion_matrix(q: Sequence[float]) -> Tensor:
     """Rotation matrix ``[3, 3]`` of a scalar-first quaternion, which is normalized first."""
-    w, x, y, z = (torch.tensor(q, dtype=torch.float64) / torch.tensor(q).double().norm()).tolist()
+    exact = torch.tensor(q, dtype=torch.float64)
+    w, x, y, z = (exact / exact.norm()).tolist()
     return torch.tensor(
         [
             [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],

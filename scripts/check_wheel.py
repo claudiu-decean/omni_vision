@@ -1,4 +1,4 @@
-"""Fail if the built wheel does not ship the Hydra config tree."""
+"""Fail if the built wheel does not ship the Hydra config tree and data files."""
 
 from __future__ import annotations
 
@@ -6,7 +6,11 @@ import sys
 import zipfile
 from pathlib import Path
 
-REQUIRED = ("omni_vision/configs/config.yaml", "omni_vision/configs/experiment/poc_distill.yaml")
+REQUIRED = (
+    "omni_vision/configs/config.yaml",
+    "omni_vision/configs/experiment/poc_distill.yaml",
+    "omni_vision/data/nuscenes_splits.json",
+)
 
 
 def main(dist: str) -> int:
@@ -19,7 +23,7 @@ def main(dist: str) -> int:
     if missing:
         print(f"{wheels[-1].name} is missing {missing}")
         return 1
-    print(f"{wheels[-1].name} ships the config tree")
+    print(f"{wheels[-1].name} ships the config tree and data files")
     return 0
 
 

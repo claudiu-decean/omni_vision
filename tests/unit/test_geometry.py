@@ -40,7 +40,8 @@ def test_quaternion_is_scalar_first_and_normalized() -> None:
 
 def test_invert_rigid_is_the_inverse() -> None:
     pose = rigid_transform([0.9, 0.1, -0.3, 0.2], [600.0, 1600.0, 1.0])
-    torch.testing.assert_close(invert_rigid(pose) @ pose, torch.eye(4).double())
+    identity = torch.eye(4, dtype=torch.float64)
+    torch.testing.assert_close(invert_rigid(pose) @ pose, identity, atol=1e-12, rtol=0)
 
 
 def test_projection_known_answer() -> None:
@@ -52,6 +53,16 @@ def test_projection_known_answer() -> None:
     torch.testing.assert_close(depth, torch.tensor([10.0, -10.0]), atol=1e-4, rtol=0)
 
 
+def test_ego_to_image_applies_resize_and_crop_after_intrinsics() -> None:  # TC20
+    pose = rigid_transform(_yaw(0.7), [600.0, 1600.0, 0.0])
+    image = eval_image_matrix((90, 160), (32, 40))
+    points = torch.tensor([[11.0, 2.0, 2.5]])
+    full, _ = project(points, _ego2img(pose, pose).float())
+    got, _ = project(points, _ego2img(pose, pose, image).float())
+    expected = image[:2, :2].float() @ full[0] + image[:2, 2].float()
+    torch.testing.assert_close(got[0], expected, atol=1e-3, rtol=0)
+
+
 def test_projection_uses_camera_time_ego_pose() -> None:  # TC21
     ref = rigid_transform(_yaw(0.0), [600.0, 1600.0, 0.0])
     at_camera = rigid_transform(_yaw(0.0), [601.0, 1600.0, 0.0])  # the car drove 1 m forward
@@ -60,7 +71,8 @@ def test_projection_uses_camera_time_ego_pose() -> None:  # TC21
     torch.testing.assert_close(pixels, torch.tensor([[60.0, 45.0]]), atol=1e-3, rtol=0)
 
 
-@pytest.mark.parametrize("size", [(256, 448), (256, 704), (128, 128)])
+# The last two leave odd crop margins (9 and 7 px), which torchvision rounds down and up.
+@pytest.mark.parametrize("size", [(256, 448), (256, 704), (128, 128), (64, 129), (64, 126)])
 @pytest.mark.parametrize("pixel", [(800, 450), (420, 300), (1100, 700)])
 def test_projection_known_answer_after_resize_and_crop(  # TC20
     size: tuple[int, int], pixel: tuple[int, int]
