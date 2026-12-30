@@ -6,8 +6,8 @@ arbitrary code (see ADR-0002).
 
 from __future__ import annotations
 
-import importlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
+from types import ModuleType
 from typing import Any, TypeVar
 
 from omegaconf import DictConfig, OmegaConf
@@ -27,32 +27,39 @@ GROUPS: tuple[str, ...] = (
     "dataset",
     "loss",
 )
-# Modules whose import registers the built-in components. The global registry imports them
-# on first lookup, so callers never need side-effect imports.
-BUILTIN_MODULES: tuple[str, ...] = (
-    "omni_vision.losses.weighting",
-    "omni_vision.models.encoders",
-    "omni_vision.models.fusion",
-    "omni_vision.models.neck",
-    "omni_vision.tasks.distill",
-    "omni_vision.teachers.tiny",
-    "omni_vision.data.synthetic",
-)
+
+
+def builtin_modules() -> tuple[ModuleType, ...]:
+    """Import the modules that register the built-in components.
+
+    The global registry calls this on first lookup, so callers never need side-effect
+    imports. Imports are local because those modules import this one.
+    """
+    from omni_vision.data import synthetic
+    from omni_vision.losses import weighting
+    from omni_vision.models import encoders, fusion, neck
+    from omni_vision.tasks import distill
+    from omni_vision.teachers import tiny
+
+    return (synthetic, weighting, encoders, fusion, neck, distill, tiny)
+
+
 _FORBIDDEN_KEYS = frozenset({"_target_", "_partial_", "_args_", "_recursive_", "_convert_"})
 
 
 class Registry:
     """Maps ``(group, name)`` to a factory (usually a class)."""
 
-    def __init__(self, groups: tuple[str, ...] = GROUPS, builtins: Sequence[str] = ()) -> None:
+    def __init__(
+        self, groups: tuple[str, ...] = GROUPS, builtins: Callable[[], object] | None = None
+    ) -> None:
         self._items: dict[str, dict[str, Callable[..., Any]]] = {g: {} for g in groups}
-        self._builtins, self._builtins_loaded = tuple(builtins), not builtins
+        self._builtins = builtins
 
     def _load_builtins(self) -> None:
-        if not self._builtins_loaded:
-            self._builtins_loaded = True  # set first: the imports call register()
-            for module in self._builtins:
-                importlib.import_module(module)
+        if self._builtins is not None:
+            load, self._builtins = self._builtins, None  # clear first: the imports register()
+            load()
 
     def register(self, group: str, name: str) -> Callable[[T], T]:
         table = self._table(group)
@@ -122,7 +129,7 @@ def _reject_instantiate_keys(node: Any, where: str) -> None:
             _reject_instantiate_keys(v, f"{where}[{i}]")
 
 
-REGISTRY = Registry(builtins=BUILTIN_MODULES)
+REGISTRY = Registry(builtins=builtin_modules)
 register = REGISTRY.register
 build = REGISTRY.build
 available = REGISTRY.available
