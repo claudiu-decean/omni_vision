@@ -37,7 +37,7 @@ MAX_VELOCITY_GAP = 1.5  # seconds between two annotations, as in nuscenes-devkit
 
 def check_history(history: Any) -> list[int]:
     """Keyframe offsets, oldest first."""
-    valid = isinstance(history, list | tuple) and all(type(o) is int and o < 0 for o in history)
+    valid = isinstance(history, Sequence) and all(type(o) is int and o < 0 for o in history)
     if not valid or len(set(history)) < len(history):
         raise ConfigError(
             "data.history must list different negative whole numbers, such as [-1], "

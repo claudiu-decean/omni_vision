@@ -1,0 +1,11 @@
+# Colored boxes around the car, seen by a ring of cameras; for tests and smoke runs (no download).
+name: synthetic_multiview
+num_train: 32
+num_val: 8
+cameras: 3
+image_size: [64, 128]  # H, W
+history: [-1]
+num_classes: 3
+max_boxes: 4
+batch_size: 2
+num_workers: 0
