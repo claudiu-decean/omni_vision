@@ -60,6 +60,7 @@ class OmniDataModule(LightningDataModule):
             num_workers=self.num_workers,
             collate_fn=collate,
             persistent_workers=self.num_workers > 0,
+            pin_memory=torch.cuda.is_available(),  # pinning only helps host-to-CUDA copies
             generator=torch.Generator().manual_seed(self.seed) if shuffle else None,
         )
 
