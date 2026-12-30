@@ -70,11 +70,14 @@ def _validate_init(cfg: DictConfig) -> None:
     _check_names("init.modules", init["modules"])
     if not init["modules"]:
         raise ConfigError("init.modules is empty, so init.ckpt would have no effect")
+    if not Path(init["ckpt"]).is_file():  # found now, not after the teachers are loaded
+        raise ConfigError(f"init.ckpt: checkpoint not found: {init['ckpt']}")
 
 
 def validate(cfg: DictConfig) -> None:
     """Cross-field checks Hydra cannot express. Raises ConfigError."""
-    _check_names("freeze", cfg.get("freeze") or [])
+    if cfg.get("freeze") is not None:
+        _check_names("freeze", cfg["freeze"])
     _validate_init(cfg)
     for group in ("teachers", "tasks"):
         for key, node in cfg.get(group, {}).items():

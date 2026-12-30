@@ -58,10 +58,14 @@ def train(
     logger = build_logger(plain["logger"], out_dir, run_name=str(plain["run_name"]))
     all_callbacks = [*build_callbacks(plain, out_dir), *callbacks]
     trainer = build_trainer(plain["trainer"], logger, out_dir, device, all_callbacks)
+    init = plain.get("init") or {}
+    if init.get("ckpt"):  # do not download weights that the checkpoint replaces
+        for key, encoder in plain["model"]["encoders"].items():
+            if encoder.get("pretrained") and {"encoders", f"encoders.{key}"} & {*init["modules"]}:
+                encoder["pretrained"] = False
     pl.seed_everything(int(plain["seed"]), workers=True, verbose=False)
     module = OmniLightningModule(plain, teacher_dims=cache.dims if cache else None)
-    init = plain["init"]
-    if init["ckpt"]:
+    if init.get("ckpt"):
         init_modules(module.model, init["ckpt"], init["modules"], init["weights"])
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)

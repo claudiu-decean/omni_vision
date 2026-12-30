@@ -155,6 +155,19 @@ class OmniLightningModule(pl.LightningModule):
     def configure_optimizers(self) -> Any:
         return self.build_optimizer(int(self.trainer.estimated_stepping_batches))
 
+    def on_load_checkpoint(self, checkpoint: dict[str, Any]) -> None:
+        """Resume only with the same frozen modules.
+
+        The optimizer matches its state to the parameters by position, so it could end up on
+        another module's weights without an error.
+        """
+        saved = sorted(checkpoint.get("hyper_parameters", {}).get("freeze") or [])
+        if saved != sorted(self.cfg.get("freeze") or []):
+            raise ConfigError(
+                f"the checkpoint was trained with freeze=[{', '.join(saved)}]; resume with the "
+                "same value, or start a new run from its weights with init.ckpt"
+            )
+
     def on_save_checkpoint(self, checkpoint: dict[str, Any]) -> None:
         """Drop frozen teacher weights: they are pinned in config and reloaded from source."""
         sd = checkpoint["state_dict"]

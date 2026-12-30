@@ -56,6 +56,7 @@ Tests: TC1. Adds `make train-pipeline`.
 
 ## T5: BEV encoders (covers AC2.1, AC2.2)
 Depends on T2. Two PRs: T5.1–T5.3, then T5.4–T5.5.
+First, from the review of #54: in `synthetic_multiview`, cut the box outline at the left and right image borders before taking its height (8% of the patches at the default size are over 1.5 times too tall), and test that labels are filtered together with boxes.
 ### T5.1 Multi-view path in `OmniModel`
 New `Features` fields, registry groups and shape errors. Files: `core/types.py`, `core/registry.py`, `models/omni.py`.
 ### T5.2 `fpn` neck

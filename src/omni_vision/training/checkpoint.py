@@ -36,13 +36,14 @@ def read_checkpoint(path: str | Path) -> dict[str, Any]:
         raise ConfigError(f"checkpoint not found: {path}")
     # The rule flags every torch.load; weights_only=True refuses pickled code (design D11).
     # nosemgrep: trailofbits.python.pickles-in-pytorch.pickles-in-pytorch
-    ckpt: dict[str, Any] = torch.load(path, map_location="cpu", weights_only=True)
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
     missing = [k for k in ("hyper_parameters", TEACHER_DIMS, "state_dict") if k not in ckpt]
     if missing:
         raise ConfigError(
             f"{path} is not an omni-vision training checkpoint (missing: {', '.join(missing)})"
         )
-    return ckpt
+    checkpoint: dict[str, Any] = ckpt
+    return checkpoint
 
 
 def student_weights(

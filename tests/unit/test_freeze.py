@@ -109,3 +109,33 @@ def test_freezing_everything_is_rejected(tiny_overrides: list[str]) -> None:
 def test_freeze_must_be_a_list(tiny_overrides: list[str]) -> None:
     with pytest.raises(ConfigError, match=r"freeze must be a list.*\[encoders\.image\]"):
         validate(compose([*tiny_overrides, "freeze=encoders.image"]))
+
+
+@pytest.mark.parametrize("value", ["false", "0", "''"])
+def test_only_null_means_nothing_frozen(tiny_overrides: list[str], value: str) -> None:
+    validate(compose([*tiny_overrides, "freeze=null"]))
+    with pytest.raises(ConfigError, match="freeze must be a list"):
+        validate(compose([*tiny_overrides, f"freeze={value}"]))
+
+
+def test_the_whole_model_is_not_a_module_name(tiny_overrides: list[str]) -> None:
+    with pytest.raises(ConfigError, match="no module ''"):
+        _module(tiny_overrides, "freeze=['']")
+
+
+def test_resume_needs_the_same_frozen_modules(tiny_overrides: list[str], tmp_path: Path) -> None:
+    """Optimizer state is matched by position, so it could land on another module's weights."""
+    names = ["tasks.distill_dinov3", "neck"]
+    first = compose([*tiny_overrides, "+trainer.max_steps=1", f"freeze=[{','.join(names)}]"])
+    _, trainer = train(first, tmp_path / "first")
+    path = tmp_path / "first.ckpt"
+    trainer.save_checkpoint(path)
+
+    def resume(freeze: str) -> pl.Trainer:
+        steps = ["+trainer.max_steps=2", f"ckpt_path='{path}'", f"freeze={freeze}"]
+        steps.append("+trainer.limit_val_batches=0")
+        return train(compose([*tiny_overrides, *steps]), tmp_path / "second")[1]
+
+    with pytest.raises(ConfigError, match=r"freeze=\[neck, tasks\.distill_dinov3\].*init\.ckpt"):
+        resume("[tasks.distill_siglip2,neck]")
+    assert resume("[neck,tasks.distill_dinov3]").global_step == 2  # the order does not matter

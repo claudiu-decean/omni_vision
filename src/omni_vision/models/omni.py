@@ -45,6 +45,8 @@ class OmniModel(nn.Module):
 
         Gradients still pass through them, so freezing the neck does not cut off the encoder.
         A frozen encoder records no graph at all, because the images need no gradient either.
+        Eval mode is held when ``train()`` is called on this model or a parent of it, not when it
+        is called on a part of the model.
         """
         for module in select_modules(self, names, key="freeze").values():
             module.requires_grad_(False)

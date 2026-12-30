@@ -5,6 +5,7 @@ from pathlib import Path
 import lightning as pl
 import pytest
 import torch
+from omegaconf import open_dict
 
 from omni_vision.cli.train import train
 from omni_vision.config import compose, validate
@@ -126,6 +127,7 @@ def test_init_needs_averaged_weights_when_asked(
         (["init.ckpt=a.ckpt", "init.weights=best"], r"init\.weights.*'best'.*auto, ema, raw"),
         (["init.ckpt=a.ckpt", "init.modules=neck"], r"init\.modules must be a list"),
         (["init.ckpt=a.ckpt", "init.modules=[]"], r"init\.modules is empty"),
+        (["init.ckpt=a.ckpt"], r"init\.ckpt: checkpoint not found: a\.ckpt"),
     ],
 )
 def test_validate_rejects_a_wrong_init(
@@ -133,3 +135,86 @@ def test_validate_rejects_a_wrong_init(
 ) -> None:
     with pytest.raises(ConfigError, match=message):
         validate(compose([*tiny_overrides, *overrides]))
+
+
+def test_several_modules_are_copied_and_frozen(
+    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path
+) -> None:
+    ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)["state_dict"]
+    names = "[encoders.image,neck]"
+    cfg = compose(
+        [
+            *tiny_overrides,
+            "seed=7",
+            "+trainer.max_steps=1",
+            "+trainer.limit_val_batches=0",
+            f"init.ckpt='{tiny_ckpt}'",
+            f"init.modules={names}",
+            f"freeze={names}",
+        ]
+    )
+    module, _ = train(cfg, tmp_path / "both")
+    for k, v in module.model.state_dict().items():
+        if not k.startswith("tasks."):
+            assert torch.equal(v, ckpt[f"model.{k}"]), k
+    head = "tasks.distill_dinov3.summary_adaptor"
+    weights = {k: v for k, v in module.model.state_dict().items() if k.startswith(head)}
+    assert any(not torch.equal(v, ckpt[f"model.{k}"]) for k, v in weights.items())
+    module.train()
+    assert module.model.tasks.training
+    frozen = (module.model.encoders["image"], module.model.neck)
+    assert not any(m.training for part in frozen for m in part.modules())
+
+
+@pytest.mark.parametrize("change", ["missing in the checkpoint", "not in the model"])
+def test_init_rejects_other_keys_and_changes_nothing(
+    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path, change: str
+) -> None:
+    ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)
+    state = ckpt["state_dict"]
+    key = next(k for k in state if k.startswith(f"model.{ENCODER}"))
+    if change == "not in the model":
+        state[f"model.{ENCODER}extra"] = torch.zeros(1)
+    else:
+        del state[key]
+    torch.save(ckpt, tiny_ckpt)
+    model = _model([*tiny_overrides, "seed=7"], tmp_path)
+    before = {k: v.clone() for k, v in model.state_dict().items()}
+    with pytest.raises(ConfigError, match=change):
+        init_modules(model, tiny_ckpt, ["neck", "encoders.image"])
+    for k, v in model.state_dict().items():
+        assert torch.equal(v, before[k]), k
+
+
+def test_init_ignores_modules_whose_name_only_starts_the_same(
+    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path
+) -> None:
+    ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)
+    ckpt["state_dict"]["model.neck_extra.weight"] = torch.zeros(1)
+    torch.save(ckpt, tiny_ckpt)
+    init_modules(_model(tiny_overrides, tmp_path), tiny_ckpt, ["neck"])
+
+
+def test_init_skips_the_pretrained_download(
+    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_download(*_: object, **__: object) -> None:
+        raise AssertionError("the checkpoint already has the encoder's weights")
+
+    monkeypatch.setattr("timm.models._builder.load_pretrained", no_download)
+    _start(
+        tiny_overrides,
+        tmp_path / "init",
+        "model.encoders.image.pretrained=true",
+        f"init.ckpt='{tiny_ckpt}'",
+    )
+
+
+def test_a_config_from_before_init_still_trains(tiny_overrides: list[str], tmp_path: Path) -> None:
+    for i, init in enumerate(({}, {"init": None})):
+        cfg = compose([*tiny_overrides, "+trainer.max_steps=1", "+trainer.limit_val_batches=0"])
+        with open_dict(cfg):
+            del cfg.init, cfg.freeze
+            cfg.update(init)
+        _, trainer = train(cfg, tmp_path / str(i))
+        assert trainer.global_step == 1
