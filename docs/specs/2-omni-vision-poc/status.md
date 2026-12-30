@@ -1,12 +1,12 @@
 # Status: 0001 omni-vision PoC
 
 - **Track:** Greenfield → Full (epic + sub-issues)
-- **Current phase:** PR (sub-issue #3 / T1)
+- **Current phase:** PR review done; waiting for human merge of #14 (sub-issue #3 / T1)
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/2
 - **Branch:** one per sub-issue, `feat/<n>-<slug>`
-- **PR:** one per sub-issue
+- **PR:** #14 (T1) https://github.com/claudiu-decean/omni_vision/pull/14
 
 ## Gate log
 | Date | Phase | Result | Evidence |
@@ -18,6 +18,8 @@
 | 2026-12-30 | Test plan | written | 59 test cases; every AC has ≥1 TC; boundary ACs have integration TCs |
 | 2026-12-30 | Plan | written | tasks.md T1–T10 refined into TDD steps with TC IDs |
 | 2026-12-30 | Build T1 (#3) | green | `make lint typecheck test build`: 34 passed, coverage 100%, wheel ships configs |
+| 2026-12-30 | Self-verify T1 | green | pip-audit (setuptools floor; Pillow CVE ignored, tracked in #13), Semgrep clean after the cooldown fix, dependency-review allowlist |
+| 2026-12-30 | PR review #14 | resolved | reviewer: request changes (1 Blocker, 3 Major) → all fixed → re-review resolved; 10/10 checks green at 1c24898 |
 
 ## Decisions
 - 2026-12-30: Public repo `claudiu-decean/omni_vision`. The `main` ruleset requires a PR, linear history and the checks `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, with **0 required approvals** because the owner is the only maintainer (user's choice).
