@@ -102,7 +102,7 @@ As an ML engineer with limited compute, I want to precompute teacher features on
 
 **Acceptance criteria**
 - AC9.1: Given `cli/cache_teachers.py` and a dataset, when it runs, then it writes fp16 safetensors shards keyed by sample id, plus a manifest that records the teacher ids, resolution and transform hash.
-- AC9.2: Given `teachers.mode=offline` and a matching cache, when training runs, then no teacher model is loaded, and the losses match online mode within 1e-2 on the same batch.
+- AC9.2: Given `teacher_provider.mode=offline` and a matching cache, when training runs, then no teacher model is loaded, and the losses match online mode within 1e-2 on the same batch.
 - AC9.3: Given a cache whose manifest does not match the current config, or random augmentation turned on, when training starts, then it fails with a message describing the mismatch.
 
 ### S10: Engineering quality

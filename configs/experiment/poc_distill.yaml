@@ -1,0 +1,12 @@
+# @package _global_
+# PoC: ConvNeXt-Tiny distilled from DINOv3 ViT-B/16 + SigLIP2-B/16 on nuScenes-mini at 448x256.
+defaults:
+  - override /data: nuscenes_mini
+  - override /trainer: auto
+
+run_name: poc_distill
+data:
+  image_size: [256, 448]
+  batch_size: 16  # fits a 32 GB M-series Mac with online teachers
+trainer:
+  max_epochs: 20

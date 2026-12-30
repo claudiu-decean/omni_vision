@@ -1,0 +1,7 @@
+name: image_folder
+root: ${oc.env:IMAGE_FOLDER_ROOT,data/images}
+val_fraction: 0.1
+image_size: [256, 448]  # H, W
+augment: true
+batch_size: 16
+num_workers: 4

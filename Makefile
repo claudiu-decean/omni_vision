@@ -4,8 +4,10 @@
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-10s %s\n",$$1,$$2}'
 
-setup: ## Install dependencies (incl. dev)
-	uv sync --all-extras --dev
+TORCH ?= cpu
+
+setup: ## Install dependencies (incl. dev); TORCH=cpu|cu128 selects the torch build on Linux
+	uv sync --extra $(TORCH) --dev
 
 lint: ## Lint + format check (ruff incl. bandit-style S rules)
 	uv run ruff check .

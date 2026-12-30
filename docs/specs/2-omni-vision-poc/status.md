@@ -1,7 +1,7 @@
 # Status: 0001 omni-vision PoC
 
 - **Track:** Greenfield → Full (epic + sub-issues)
-- **Current phase:** Branch (sub-issue #3 / T1)
+- **Current phase:** PR (sub-issue #3 / T1)
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/2
@@ -17,17 +17,20 @@
 | 2026-12-30 | Design | approved by @claudiu-decean | design.md; ADR-0002..0004 Accepted |
 | 2026-12-30 | Test plan | written | 59 test cases; every AC has ≥1 TC; boundary ACs have integration TCs |
 | 2026-12-30 | Plan | written | tasks.md T1–T10 refined into TDD steps with TC IDs |
+| 2026-12-30 | Build T1 (#3) | green | `make lint typecheck test build`: 34 passed, coverage 100%, wheel ships configs |
 
 ## Decisions
 - 2026-12-30: Public repo `claudiu-decean/omni_vision`. The `main` ruleset requires a PR, linear history and the checks `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, with **0 required approvals** because the owner is the only maintainer (user's choice).
 - 2026-12-30: Python pinned to 3.12 (`.python-version`, `requires-python <3.14`) because PyTorch wheels lag new Python versions.
 - 2026-12-30: The stack-coverage check was skipped because `meta-stack-skill` and `stack-python` are not installed. The factory python template was followed instead.
 
+- 2026-12-30: The offline/online switch is `teacher_provider.mode`, not `teachers.mode`, because `teachers` is a dict of named teachers. Spec AC9.2 is updated to match.
+- 2026-12-30: torch comes through uv extras `cpu` (default) or `cu128` on Linux. macOS uses the PyPI wheel (MPS). CI installs the CPU wheel.
+
 ## Open questions / risks
 - See spec Q1–Q4.
 - Risk: DINOv3 is gated, so CI must never download it (tiny random teachers in tests).
 
 ## Follow-ups (out of scope)
-- README CI badge points to `omni-vision`; the repo is `omni_vision`. Fix in sub-issue 1.
 - A real CUDA verification run on a cloud GPU (AC4.1 for CUDA).
 - Detection and planning heads, a lidar encoder and a Waymo loader go in later specs.

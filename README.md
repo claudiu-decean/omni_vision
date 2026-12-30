@@ -2,8 +2,8 @@
 
 Configurable multi-modal, multi-task vision module (PyTorch Lightning + Hydra) with DINOv3/SigLIP2 distillation
 
-[![CI](https://github.com/claudiu-decean/omni-vision/actions/workflows/ci.yml/badge.svg)](https://github.com/claudiu-decean/omni-vision/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/claudiu-decean/omni-vision/actions/workflows/codeql.yml/badge.svg)](https://github.com/claudiu-decean/omni-vision/actions/workflows/codeql.yml)
+[![CI](https://github.com/claudiu-decean/omni_vision/actions/workflows/ci.yml/badge.svg)](https://github.com/claudiu-decean/omni_vision/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/claudiu-decean/omni_vision/actions/workflows/codeql.yml/badge.svg)](https://github.com/claudiu-decean/omni_vision/actions/workflows/codeql.yml)
 
 ## Quickstart
 ```bash

@@ -1,0 +1,7 @@
+# Stub: Waymo Open is planned behind the DatasetAdapter interface (ADR-0003).
+name: waymo
+root: ${oc.env:WAYMO_ROOT,data/waymo}
+image_size: [256, 448]  # H, W
+augment: true
+batch_size: 16
+num_workers: 4

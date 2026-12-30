@@ -6,11 +6,11 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 
 | ID | AC | Level | Test | File | Status |
 |---|---|---|---|---|---|
-| TC1 | AC1.1 | integration | test_compose_poc_distill_has_all_components_and_no_missing | tests/integration/test_config_compose.py | planned |
-| TC2 | AC1.1 | unit | test_every_config_group_option_composes | tests/integration/test_config_compose.py | planned |
-| TC3 | AC1.2 | unit | test_build_unknown_name_lists_available | tests/unit/test_registry.py | planned |
-| TC4 | AC1.2 | unit | test_register_duplicate_name_raises | tests/unit/test_registry.py | planned |
-| TC5 | AC1.2 | unit | test_build_passes_kwargs_and_rejects_target_key | tests/unit/test_registry.py | planned |
+| TC1 | AC1.1 | integration | test_compose_poc_distill_has_all_components_and_no_missing | tests/integration/test_config_compose.py | green |
+| TC2 | AC1.1 | unit | test_every_config_group_option_composes | tests/integration/test_config_compose.py | green |
+| TC3 | AC1.2 | unit | test_build_unknown_name_lists_available | tests/unit/test_registry.py | green |
+| TC4 | AC1.2 | unit | test_register_duplicate_name_raises | tests/unit/test_registry.py | green |
+| TC5 | AC1.2 | unit | test_build_passes_kwargs_and_extra, test_build_rejects_hydra_instantiate_keys | tests/unit/test_registry.py | green |
 | TC6 | AC1.3 | integration | test_cli_override_applied_and_snapshotted | tests/integration/test_train_cli.py | planned |
 | TC7 | AC1.4 | integration | test_removing_task_drops_head_and_loss_and_trains | tests/integration/test_train_cli.py | planned |
 | TC8 | AC2.1 | unit | test_omni_model_returns_output_per_task_with_shapes | tests/unit/test_omni_model.py | planned |

@@ -1,0 +1,8 @@
+# Random images; for tests and smoke runs (no download).
+name: synthetic
+num_train: 64
+num_val: 16
+image_size: [256, 448]  # H, W
+augment: false
+batch_size: 4
+num_workers: 0

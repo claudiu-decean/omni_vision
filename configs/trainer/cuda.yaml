@@ -1,0 +1,9 @@
+accelerator: gpu
+devices: auto
+strategy: auto  # becomes DDP with >1 GPU
+precision: bf16-mixed
+max_epochs: 20
+log_every_n_steps: 20
+gradient_clip_val: 1.0
+accumulate_grad_batches: 1
+compile: false

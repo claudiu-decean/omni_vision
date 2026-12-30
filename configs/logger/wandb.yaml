@@ -1,0 +1,4 @@
+name: wandb
+project: omni_vision
+entity: null
+mode: online  # forced to offline when WANDB_API_KEY is not set

@@ -20,6 +20,13 @@ Stack: python. See `docs/adr/` for key decisions.
 Before every commit: `make lint typecheck test` must pass.
 CI runs the same targets (`.github/workflows/ci.yml`).
 
+## Architecture (see docs/specs/2-omni-vision-poc/design.md)
+- `src/omni_vision/core/`: `registry.py` (components are built by `name:`, never by Hydra `_target_`), `types.py` (Batch, Features, outputs), `errors.py`.
+- `configs/`: Hydra tree. Groups are `model`, `teachers`, `tasks`, `data`, `trainer`, `logger`, `optim` and `experiment`. Compose it in code with `omni_vision.config.compose([...])`.
+- Teachers and tasks are dicts keyed by name: `teachers@teachers.<name>`, `tasks@tasks.<name>`. Remove one with `~tasks.<name>`.
+- Torch build: `make setup TORCH=cpu` (default; on macOS this is the PyPI wheel with MPS) or `TORCH=cu128` on Linux with CUDA.
+- Tests: `-m integration` crosses boundaries. `network` and `slow` are deselected by default. `mps` needs an Apple GPU.
+
 ## Conventions
 - Conventional Commits (`feat:`, `fix:`, `chore:` ...). PR titles too (CI-enforced).
 - Branch per change: `feat/<id>-<slug>`, `fix/<id>-<slug>`. Never push to `main`.

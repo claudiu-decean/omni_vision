@@ -1,0 +1,66 @@
+from pathlib import Path
+
+import pytest
+from omegaconf import OmegaConf
+
+from omni_vision.config import CONFIG_DIR, compose
+
+pytestmark = pytest.mark.integration
+
+GROUPS = ["model", "teachers", "tasks", "data", "trainer", "logger", "optim", "experiment"]
+
+
+def _options(group: str) -> list[str]:
+    return sorted(p.stem for p in (CONFIG_DIR / group).glob("*.yaml"))
+
+
+def test_config_dir_exists() -> None:
+    assert (CONFIG_DIR / "config.yaml").is_file()
+    for g in GROUPS:
+        assert _options(g), f"config group {g} has no options"
+
+
+def test_compose_poc_distill_has_all_components_and_no_missing() -> None:
+    cfg = compose(["experiment=poc_distill"])
+    assert cfg.model.encoders.image.name
+    assert cfg.model.neck.name
+    assert set(cfg.tasks) == {"distill_dinov3", "distill_siglip2"}
+    assert {t.teacher for t in cfg.tasks.values()} <= set(cfg.teachers)
+    assert cfg.data.name
+    assert cfg.trainer.accelerator
+    assert cfg.logger.name
+    assert OmegaConf.missing_keys(cfg) == set()
+
+
+def test_poc_uses_wide_448x256_input() -> None:
+    cfg = compose(["experiment=poc_distill"])
+    assert list(cfg.data.image_size) == [256, 448]  # H, W
+
+
+def test_overrides_are_applied() -> None:
+    cfg = compose(["tasks.distill_siglip2.weight=0.5", "data.batch_size=8"])
+    assert cfg.tasks.distill_siglip2.weight == 0.5
+    assert cfg.data.batch_size == 8
+
+
+def test_task_can_be_removed_by_override() -> None:
+    cfg = compose(["~tasks.distill_siglip2"])
+    assert set(cfg.tasks) == {"distill_dinov3"}
+
+
+@pytest.mark.parametrize(
+    ("group", "option"),
+    [
+        (g, o)
+        for g in ["model", "data", "trainer", "logger", "optim", "experiment"]
+        for o in _options(g)
+    ],
+)
+def test_every_config_group_option_composes(group: str, option: str) -> None:
+    cfg = compose([f"{group}={option}"])
+    assert cfg is not None
+
+
+def test_compose_has_no_hydra_target_keys() -> None:
+    text = "\n".join(p.read_text() for p in Path(CONFIG_DIR).rglob("*.yaml"))
+    assert "_target_" not in text
