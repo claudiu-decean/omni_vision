@@ -13,14 +13,14 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC5 | AC1.2 | unit | test_build_passes_kwargs_and_extra, test_build_rejects_hydra_instantiate_keys | tests/unit/test_registry.py | green |
 | TC6 | AC1.3 | integration | test_cli_override_applied_and_snapshotted | tests/integration/test_train_cli.py | planned |
 | TC7 | AC1.4 | integration | test_removing_task_drops_head_and_loss_and_trains | tests/integration/test_train_cli.py | planned |
-| TC8 | AC2.1 | unit | test_omni_model_returns_output_per_task_with_shapes | tests/unit/test_omni_model.py | planned |
+| TC8 | AC2.1 | unit | test_omni_model_returns_output_per_task_with_shapes | tests/unit/test_omni_model.py | green |
 | TC9 | AC2.1 | unit | test_neck_dense_stride16_and_summary_dim | tests/unit/test_neck.py | green |
-| TC10 | AC2.2 | unit | test_missing_modality_error_names_task_and_modality | tests/unit/test_omni_model.py | planned |
-| TC11 | AC2.3 | unit | test_dummy_lidar_encoder_fused_forward_succeeds | tests/unit/test_omni_model.py | planned |
+| TC10 | AC2.2 | unit | test_missing_modality_error_names_task_and_modality | tests/unit/test_omni_model.py | green |
+| TC11 | AC2.3 | unit | test_dummy_lidar_encoder_fused_forward_succeeds | tests/unit/test_omni_model.py | green |
 | TC12 | AC2.4 | integration | test_zero_shot_returns_label_and_score_per_image | tests/integration/test_eval_cli.py | planned |
-| TC13 | AC2.5 | unit | test_non_divisible_input_raises_stride_error | tests/unit/test_omni_model.py | planned |
+| TC13 | AC2.5 | unit | test_non_divisible_input_raises_stride_error | tests/unit/test_omni_model.py | green |
 | TC14 | AC3.1 | unit | test_teachers_frozen_no_grad_unchanged_after_step | tests/unit/test_lightning_module.py | planned |
-| TC15 | AC3.1 | unit | test_teacher_stays_eval_after_module_train | tests/unit/test_teachers.py | planned |
+| TC15 | AC3.1 | unit | test_teacher_stays_eval_after_module_train | tests/unit/test_teachers.py | green |
 | TC16 | AC3.2 | unit | test_total_loss_is_weighted_sum_and_components_logged | tests/unit/test_lightning_module.py | planned |
 | TC17 | AC3.2 | unit | test_cosine_and_smooth_l1_losses_known_values | tests/unit/test_losses.py | green |
 | TC18 | AC3.2 | unit | test_uncertainty_weighting_learnable_and_positive | tests/unit/test_losses.py | green |

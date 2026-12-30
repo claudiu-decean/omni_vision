@@ -1,0 +1,113 @@
+"""``OmniModel``: dict of modalities in, dict of task outputs out (the exported network)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any, cast
+
+from omegaconf import DictConfig, OmegaConf
+from torch import Tensor, nn
+
+# Importing these modules registers the built-in components.
+import omni_vision.losses.weighting
+import omni_vision.models.fusion
+import omni_vision.models.neck
+import omni_vision.tasks.distill  # noqa: F401
+from omni_vision.core.errors import ConfigError, MissingModalityError
+from omni_vision.core.registry import build
+from omni_vision.core.types import IMAGE, META, Features, ModelOutput
+from omni_vision.models.encoders import ModalityEncoder, TimmImageEncoder
+from omni_vision.tasks.base import Task
+
+STRIDE = 32
+
+
+def _present(inputs: Mapping[str, Any]) -> list[str]:
+    return [k for k in inputs if k != META and not k.startswith("teacher/")]
+
+
+class OmniModel(nn.Module):
+    """Encoders -> neck (on the image pyramid) -> fusion (other modalities) -> task heads."""
+
+    def __init__(
+        self, encoders: nn.ModuleDict, neck: nn.Module, fusion: nn.Module, tasks: nn.ModuleDict
+    ) -> None:
+        super().__init__()
+        self.encoders, self.neck, self.fusion, self.tasks = encoders, neck, fusion, tasks
+
+    def features(self, inputs: Mapping[str, Tensor]) -> Features:
+        if IMAGE not in inputs:
+            raise MissingModalityError("omni_model", IMAGE, _present(inputs))
+        image = inputs[IMAGE]
+        h, w = image.shape[-2:]
+        if h % STRIDE or w % STRIDE:
+            raise ValueError(
+                f"input H,W must be divisible by {STRIDE} (the backbone stride), got {h}x{w}"
+            )
+        f: Features = self.neck(self.encoders[IMAGE](image))
+        extra = {
+            m: enc(inputs[m]) for m, enc in self.encoders.items() if m != IMAGE and m in inputs
+        }
+        if extra:
+            f.dense = self.fusion(f.dense, extra)
+        return f
+
+    def forward(self, inputs: Mapping[str, Tensor]) -> ModelOutput:
+        present = _present(inputs)
+        for name, task in self.tasks.items():
+            for modality in cast(Task, task).requires:
+                if modality not in inputs:
+                    raise MissingModalityError(name, modality, present)
+        f = self.features(inputs)
+        return {name: task(f) for name, task in self.tasks.items()}
+
+
+def _plain(cfg: Any) -> Any:
+    return OmegaConf.to_container(cfg, resolve=True) if isinstance(cfg, DictConfig) else cfg
+
+
+def build_model(
+    model_cfg: Mapping[str, Any], tasks_cfg: Mapping[str, Any], teacher_dims: Mapping[str, int]
+) -> OmniModel:
+    """Build ``OmniModel`` from ``cfg.model`` and ``cfg.tasks``.
+
+    ``teacher_dims`` maps teacher name -> embedding size, for the distillation adaptors.
+    """
+    model_cfg, tasks_cfg = _plain(model_cfg), _plain(tasks_cfg)
+    encoders: dict[str, ModalityEncoder] = {}
+    for key, ecfg in model_cfg["encoders"].items():
+        enc = build("modality", ecfg, path=f"model.encoders.{key}")
+        if enc.modality != key:
+            raise ConfigError(
+                f"model.encoders.{key}: encoder '{ecfg['name']}' reads modality "
+                f"'{enc.modality}'; put it under model.encoders.{enc.modality}"
+            )
+        encoders[key] = enc
+    image = encoders.get(IMAGE)
+    if not isinstance(image, TimmImageEncoder):
+        raise ConfigError("model.encoders.image is required: the neck runs on the image pyramid")
+
+    neck = build("neck", model_cfg["neck"], path="model.neck", in_channels=image.channels)
+    fusion = build(
+        "fusion",
+        model_cfg["fusion"],
+        path="model.fusion",
+        out_channels=neck.out_channels,
+        in_channels={m: e.out_channels for m, e in encoders.items() if m != IMAGE},
+    )
+    tasks: dict[str, Task] = {}
+    for key, tcfg in tasks_cfg.items():
+        extra: dict[str, Any] = {
+            "task_name": key,
+            "dense_channels": neck.out_channels,
+            "summary_channels": neck.summary_channels,
+        }
+        if "teacher" in tcfg:
+            if tcfg["teacher"] not in teacher_dims:
+                raise ConfigError(
+                    f"tasks.{key}.teacher '{tcfg['teacher']}' has no known embedding size; "
+                    f"known teachers: {', '.join(sorted(teacher_dims)) or '<none>'}"
+                )
+            extra["teacher_dim"] = teacher_dims[tcfg["teacher"]]
+        tasks[key] = build("task", tcfg, path=f"tasks.{key}", **extra)
+    return OmniModel(nn.ModuleDict(encoders), neck, fusion, nn.ModuleDict(tasks))
