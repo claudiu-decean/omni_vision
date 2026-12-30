@@ -7,7 +7,6 @@ arbitrary code (see ADR-0002).
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from types import ModuleType
 from typing import Any, TypeVar
 
 from omegaconf import DictConfig, OmegaConf
@@ -27,39 +26,14 @@ GROUPS: tuple[str, ...] = (
     "dataset",
     "loss",
 )
-
-
-def builtin_modules() -> tuple[ModuleType, ...]:
-    """Import the modules that register the built-in components.
-
-    The global registry calls this on first lookup, so callers never need side-effect
-    imports. Imports are local because those modules import this one.
-    """
-    from omni_vision.data import synthetic
-    from omni_vision.losses import weighting
-    from omni_vision.models import encoders, fusion, neck
-    from omni_vision.tasks import distill
-    from omni_vision.teachers import tiny
-
-    return (synthetic, weighting, encoders, fusion, neck, distill, tiny)
-
-
 _FORBIDDEN_KEYS = frozenset({"_target_", "_partial_", "_args_", "_recursive_", "_convert_"})
 
 
 class Registry:
     """Maps ``(group, name)`` to a factory (usually a class)."""
 
-    def __init__(
-        self, groups: tuple[str, ...] = GROUPS, builtins: Callable[[], object] | None = None
-    ) -> None:
+    def __init__(self, groups: tuple[str, ...] = GROUPS) -> None:
         self._items: dict[str, dict[str, Callable[..., Any]]] = {g: {} for g in groups}
-        self._builtins = builtins
-
-    def _load_builtins(self) -> None:
-        if self._builtins is not None:
-            load, self._builtins = self._builtins, None  # clear first: the imports register()
-            load()
 
     def register(self, group: str, name: str) -> Callable[[T], T]:
         table = self._table(group)
@@ -73,11 +47,9 @@ class Registry:
         return deco
 
     def available(self, group: str) -> list[str]:
-        self._load_builtins()
         return sorted(self._table(group))
 
     def get(self, group: str, name: str, *, path: str | None = None) -> Callable[..., Any]:
-        self._load_builtins()
         table = self._table(group)
         if name not in table:
             raise UnknownComponentError(group, name, sorted(table), path=path)
@@ -129,7 +101,7 @@ def _reject_instantiate_keys(node: Any, where: str) -> None:
             _reject_instantiate_keys(v, f"{where}[{i}]")
 
 
-REGISTRY = Registry(builtins=builtin_modules)
+REGISTRY = Registry()
 register = REGISTRY.register
 build = REGISTRY.build
 available = REGISTRY.available

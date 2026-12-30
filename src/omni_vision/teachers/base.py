@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
-from typing import Any, Literal, Self
+from collections.abc import Mapping
+from typing import Literal, Self
 
 import torch
 from torch import Tensor, nn
 
-from omni_vision.core.registry import build
 from omni_vision.core.types import IMAGE, Batch, TeacherOutput, teacher_key
 
 
@@ -32,12 +31,6 @@ class Teacher(nn.Module):
 
     def forward(self, image01: Tensor) -> TeacherOutput:
         raise NotImplementedError
-
-
-def build_teachers(cfg: Mapping[str, Any], only: Iterable[str] | None = None) -> nn.ModuleDict:
-    """Build the teachers named in ``only`` (default: all) from ``cfg.teachers``."""
-    keys = list(cfg) if only is None else list(only)
-    return nn.ModuleDict({k: build("teacher", cfg[k], path=f"teachers.{k}") for k in keys})
 
 
 class TeacherProvider:

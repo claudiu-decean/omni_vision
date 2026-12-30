@@ -8,8 +8,8 @@ from typing import Any, cast
 from omegaconf import DictConfig, OmegaConf
 from torch import Tensor, nn
 
+from omni_vision.components import build
 from omni_vision.core.errors import ConfigError, MissingModalityError
-from omni_vision.core.registry import build
 from omni_vision.core.types import IMAGE, META, Features, ModelOutput
 from omni_vision.models.encoders import ModalityEncoder, TimmImageEncoder
 from omni_vision.tasks.base import Task

@@ -106,26 +106,3 @@ def test_build_converts_omegaconf_to_plain_containers() -> None:
 def test_build_refuses_name_in_extra(registry: Registry) -> None:
     with pytest.raises(ConfigError, match="name"):
         registry.build("neck", {"name": "linear"}, name="fpn")
-
-
-def test_global_registry_loads_builtin_components_on_first_use() -> None:
-    # Fresh interpreter: nothing but the registry is imported, yet built-ins resolve.
-    import subprocess
-    import sys
-
-    code = (
-        "from omni_vision.core import registry as r\n"
-        "assert r.build('teacher', {'name': 'tiny_vit', 'embed_dim': 8}).embed_dim == 8\n"
-        "for g, n in [('dataset', 'synthetic'), ('modality', 'timm_image'),\n"
-        "             ('modality', 'dummy_lidar'), ('neck', 'fpn_lite'), ('fusion', 'sum'),\n"
-        "             ('task', 'distill_feature'), ('loss', 'fixed'), ('loss', 'uncertainty')]:\n"
-        "    assert n in r.available(g), (g, n)\n"
-    )
-    proc = subprocess.run(  # noqa: S603 - fixed argv
-        [sys.executable, "-c", code], capture_output=True, text=True, check=False, timeout=120
-    )
-    assert proc.returncode == 0, proc.stderr[-2000:]
-
-
-def test_plain_registry_has_no_builtins() -> None:
-    assert Registry().available("teacher") == []

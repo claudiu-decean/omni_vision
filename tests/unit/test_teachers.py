@@ -2,9 +2,9 @@ import pytest
 import torch
 from torch import nn
 
-from omni_vision.core.registry import build
+from omni_vision.components import build, build_teachers
 from omni_vision.core.types import teacher_key
-from omni_vision.teachers.base import TeacherProvider, build_teachers
+from omni_vision.teachers.base import TeacherProvider
 from omni_vision.teachers.tiny import TinyViTTeacher
 
 

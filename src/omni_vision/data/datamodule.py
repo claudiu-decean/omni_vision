@@ -10,8 +10,8 @@ from lightning import LightningDataModule
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader, Dataset
 
+from omni_vision.components import build
 from omni_vision.core.errors import ConfigError
-from omni_vision.core.registry import build
 from omni_vision.core.types import META, Batch
 
 _LOADER_KEYS = ("batch_size", "num_workers")
