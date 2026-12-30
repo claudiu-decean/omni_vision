@@ -11,20 +11,20 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC3 | AC1.2 | unit | test_build_unknown_name_lists_available, test_build_error_names_config_path | tests/unit/test_registry.py | green |
 | TC4 | AC1.2 | unit | test_register_duplicate_name_raises | tests/unit/test_registry.py | green |
 | TC5 | AC1.2 | unit | test_build_passes_kwargs_and_extra, test_build_rejects_hydra_instantiate_keys | tests/unit/test_registry.py | green |
-| TC6 | AC1.3 | integration | test_cli_override_applied_and_snapshotted | tests/integration/test_train_cli.py | planned |
-| TC7 | AC1.4 | integration | test_removing_task_drops_head_and_loss_and_trains | tests/integration/test_train_cli.py | planned |
+| TC6 | AC1.3 | integration | test_cli_override_applied_and_snapshotted | tests/integration/test_train_cli.py | green |
+| TC7 | AC1.4 | integration | test_removing_task_drops_head_and_loss_and_trains | tests/integration/test_train_cli.py | green |
 | TC8 | AC2.1 | unit | test_omni_model_returns_output_per_task_with_shapes | tests/unit/test_omni_model.py | green |
 | TC9 | AC2.1 | unit | test_neck_dense_stride16_and_summary_dim | tests/unit/test_neck.py | green |
 | TC10 | AC2.2 | unit | test_missing_modality_error_names_task_and_modality | tests/unit/test_omni_model.py | green |
 | TC11 | AC2.3 | unit | test_dummy_lidar_encoder_fused_forward_succeeds | tests/unit/test_omni_model.py | green |
 | TC12 | AC2.4 | integration | test_zero_shot_returns_label_and_score_per_image | tests/integration/test_eval_cli.py | planned |
 | TC13 | AC2.5 | unit | test_non_divisible_input_raises_stride_error | tests/unit/test_omni_model.py | green |
-| TC14 | AC3.1 | unit | test_teachers_frozen_no_grad_unchanged_after_step | tests/unit/test_lightning_module.py | planned |
+| TC14 | AC3.1 | unit | test_teachers_frozen_no_grad_unchanged_after_step | tests/unit/test_lightning_module.py | green |
 | TC15 | AC3.1 | unit | test_teacher_stays_eval_after_module_train | tests/unit/test_teachers.py | green |
-| TC16 | AC3.2 | unit | test_total_loss_is_weighted_sum_and_components_logged | tests/unit/test_lightning_module.py | planned |
+| TC16 | AC3.2 | unit | test_total_loss_is_weighted_sum_and_components_logged | tests/unit/test_lightning_module.py | green |
 | TC17 | AC3.2 | unit | test_cosine_and_smooth_l1_losses_known_values | tests/unit/test_losses.py | green |
 | TC18 | AC3.2 | unit | test_uncertainty_weighting_learnable_and_positive | tests/unit/test_losses.py | green |
-| TC19 | AC3.3 | integration | test_50_steps_cpu_synthetic_loss_decreases | tests/integration/test_training_converges.py | planned |
+| TC19 | AC3.3 | integration | test_50_steps_cpu_synthetic_loss_decreases | tests/integration/test_training_converges.py | green |
 | TC20 | AC3.4 | unit | test_dense_loss_resizes_student_to_teacher_grid | tests/unit/test_distill_task.py | green |
 | TC21 | AC3.5 | unit | test_pretrained_false_does_not_download | tests/unit/test_backbone.py | green |
 | TC22 | AC4.1 | unit | test_trainer_cfg_maps_accelerator_and_precision | tests/unit/test_device.py | planned |
@@ -62,7 +62,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC54 | AC10.3 | unit | test_gated_repo_without_token_raises_actionable_error | tests/unit/test_teachers.py | planned |
 | TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | planned |
 | TC56 | NFR-security | unit | test_config_snapshot_redacts_token_and_key_fields | tests/unit/test_loggers.py | planned |
-| TC57 | NFR-repro | unit | test_same_seed_same_first_step_loss_cpu | tests/unit/test_lightning_module.py | planned |
+| TC57 | NFR-repro | unit | test_same_seed_same_first_step_loss_cpu | tests/unit/test_lightning_module.py | green |
 | TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | planned |
 | TC59 | NFR-perf-CI | CI | test job duration < 5 min (`pytest --durations`, CI timing) | .github/workflows/ci.yml | planned |
 

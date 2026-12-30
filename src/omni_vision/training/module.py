@@ -1,0 +1,139 @@
+"""``OmniLightningModule``: the student, frozen teachers and loss weighting in one module."""
+
+from __future__ import annotations
+
+import itertools
+import time
+from typing import Any, cast
+
+import lightning as pl
+import torch
+from omegaconf import OmegaConf
+from torch import Tensor
+from torch.optim.lr_scheduler import LambdaLR
+
+from omni_vision.components import build, build_teachers
+from omni_vision.config import active_teachers
+from omni_vision.core.errors import ConfigError
+from omni_vision.core.types import IMAGE, Batch
+from omni_vision.models.omni import build_model
+from omni_vision.tasks.base import Task
+from omni_vision.teachers.base import Teacher, TeacherProvider
+from omni_vision.training.optim import warmup_cosine
+
+TEACHERS_PREFIX = "teachers."
+
+
+def mem_gb(device: torch.device) -> float | None:
+    """Accelerator memory in GB (CUDA peak, MPS current); ``None`` on CPU."""
+    if device.type == "cuda":
+        return torch.cuda.max_memory_allocated() / 1e9
+    if device.type == "mps":
+        return torch.mps.current_allocated_memory() / 1e9
+    return None
+
+
+class OmniLightningModule(pl.LightningModule):
+    """Built from the resolved config as a plain dict, which is also saved as hparams."""
+
+    def __init__(self, cfg: dict[str, Any]) -> None:
+        super().__init__()
+        self.save_hyperparameters(cfg)
+        self.cfg = cfg
+        self.teachers = build_teachers(cfg["teachers"], only=active_teachers(OmegaConf.create(cfg)))
+        dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
+        self.model = build_model(cfg["model"], cfg["tasks"], dims)
+        provider_cfg = cfg.get("teacher_provider") or {}
+        self.provider = TeacherProvider(self.teachers, mode=provider_cfg.get("mode", "online"))
+        self.weighting = build(
+            "loss",
+            {"name": cfg["model"].get("loss_weighting", "fixed")},
+            path="model.loss_weighting",
+            weights={k: cast(Task, t).weight for k, t in self.model.tasks.items()},
+        )
+        # Teacher weights are not checkpointed (see on_save_checkpoint), so loading is lenient.
+        self.strict_loading = False
+        self._t_last: float | None = None
+
+    def compute_losses(
+        self, batch: Batch, stage: str, *, with_metrics: bool = False
+    ) -> tuple[Tensor, dict[str, Tensor]]:
+        """Total weighted loss plus detached per-task components, keyed ``<stage>/<task>/<x>``."""
+        targets = self.provider(batch)
+        out = self.model(batch)
+        per_task: dict[str, Tensor] = {}
+        logs: dict[str, Tensor] = {}
+        for name, module in self.model.tasks.items():
+            task = cast(Task, module)
+            teacher = getattr(task, "teacher", None)
+            if teacher is None:
+                raise ConfigError(
+                    f"tasks.{name} has no teacher; the PoC trains distillation tasks only"
+                )
+            parts = task.loss(out[name], targets[teacher])
+            per_task[name] = parts["loss"]
+            logs.update({f"{stage}/{name}/{k}": v.detach() for k, v in parts.items()})
+            if with_metrics:
+                metrics = task.metrics(out[name], targets[teacher])
+                logs.update({f"{stage}/{name}/{k}": v for k, v in metrics.items()})
+        total: Tensor = self.weighting(per_task)
+        logs[f"{stage}/loss"] = total.detach()
+        return total, logs
+
+    def training_step(self, batch: Batch, batch_idx: int) -> Tensor:
+        total, logs = self.compute_losses(batch, "train")
+        bs = int(batch[IMAGE].shape[0])
+        self.log_dict(logs, batch_size=bs)
+        self.log("lr", float(self.trainer.optimizers[0].param_groups[-1]["lr"]), batch_size=bs)
+        now = time.perf_counter()
+        if self._t_last is not None:
+            self.log("throughput_img_s", bs / max(now - self._t_last, 1e-9), batch_size=bs)
+        self._t_last = now
+        mem = mem_gb(self.device)
+        if mem is not None:
+            self.log("mem_gb", mem, batch_size=bs)
+        return total
+
+    def on_train_epoch_start(self) -> None:
+        self._t_last = None
+
+    def validation_step(self, batch: Batch, batch_idx: int) -> None:
+        _, logs = self.compute_losses(batch, "val", with_metrics=True)
+        self.log_dict(logs, batch_size=int(batch[IMAGE].shape[0]))
+
+    def param_groups(self) -> list[dict[str, Any]]:
+        """Backbone at ``optim.backbone_lr``; neck, heads and loss weighting at ``optim.lr``."""
+        o = self.cfg["optim"]
+        backbone = [p for p in self.model.encoders[IMAGE].parameters() if p.requires_grad]
+        ids = {id(p) for p in backbone}
+        rest = [
+            p
+            for p in itertools.chain(self.model.parameters(), self.weighting.parameters())
+            if p.requires_grad and id(p) not in ids
+        ]
+        return [
+            {"params": backbone, "lr": float(o["backbone_lr"]), "name": "backbone"},
+            {"params": rest, "lr": float(o["lr"]), "name": "heads"},
+        ]
+
+    def build_optimizer(self, total_steps: int) -> dict[str, Any]:
+        o = self.cfg["optim"]
+        if o.get("name") != "adamw":
+            raise ConfigError(f"optim.name '{o.get('name')}' is not supported. Available: adamw")
+        opt = torch.optim.AdamW(
+            self.param_groups(), weight_decay=float(o["weight_decay"]), betas=tuple(o["betas"])
+        )
+        warmup, min_ratio = int(o["warmup_steps"]), float(o["min_lr_ratio"])
+        sched = LambdaLR(
+            opt, lambda s: warmup_cosine(s, warmup=warmup, total=total_steps, min_ratio=min_ratio)
+        )
+        return {"optimizer": opt, "lr_scheduler": {"scheduler": sched, "interval": "step"}}
+
+    def configure_optimizers(self) -> Any:
+        return self.build_optimizer(int(self.trainer.estimated_stepping_batches))
+
+    def on_save_checkpoint(self, checkpoint: dict[str, Any]) -> None:
+        """Drop frozen teacher weights: they are pinned in config and reloaded from source."""
+        sd = checkpoint["state_dict"]
+        for k in [k for k in sd if k.startswith(TEACHERS_PREFIX)]:
+            del sd[k]
