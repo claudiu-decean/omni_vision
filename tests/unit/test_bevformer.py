@@ -126,10 +126,20 @@ def test_dropout_is_active_only_in_training() -> None:
 
 
 @pytest.mark.parametrize(
-    "bad", [{"num_layers": 0}, {"num_heights": 0}, {"num_cameras": 0}, {"out_channels": 7}]
+    "bad",
+    [
+        {"num_layers": 0},
+        {"num_heights": 0},
+        {"num_cameras": 0},
+        {"out_channels": 7},
+        {"num_points": 1.5},
+        {"num_heads": 2.0},
+        {"num_heads": 0},
+        {"camera_embedding": "false"},
+    ],
 )
-def test_impossible_settings_are_named(bad: dict[str, int]) -> None:
-    with pytest.raises(ConfigError, match=next(iter(bad))):
+def test_impossible_settings_are_named(bad: dict[str, Any]) -> None:
+    with pytest.raises(ConfigError, match=rf"model\.bev_encoder\.{next(iter(bad))}"):
         _encoder(**bad)
 
 
@@ -171,3 +181,62 @@ def test_every_level_gets_the_camera_and_its_level_embedding() -> None:
     for level, features in enumerate(seen):
         expected = encoder.camera_embedding.repeat(2, 1) + encoder.level_embedding[level]
         torch.testing.assert_close(features, expected[..., None, None].expand_as(features))
+
+
+def test_the_camera_embedding_and_the_queries_learn_from_the_cameras() -> None:
+    torch.manual_seed(0)
+    levels, views = _inputs()
+    encoder = _encoder()
+    encoder(levels, views).square().mul(torch.rand(8, 1, 1)).sum().backward()
+    assert encoder.camera_embedding.grad.any(dim=1).all()
+
+    attention = CameraAttention(8, num_levels=2, num_heights=4, num_heads=2, num_points=2)
+    torch.nn.init.normal_(attention.attention.weights.weight)
+    query = torch.randn(2, 60, 8, requires_grad=True)
+    cells = SeenQueries.find(cell_centers((6, 10), RANGE, 4), views)
+    attention(query, levels, STRIDES, cells).sum().backward()
+    assert query.grad is not None
+    assert query.grad.any()
+
+
+def test_a_layer_is_the_published_formula() -> None:
+    levels, views = _inputs()
+    encoder = _encoder().eval()
+    layer = encoder.layers[0]
+    bev, position = torch.randn(2, 60, 8), torch.randn(60, 8)
+    cells = SeenQueries.find(encoder.points, views)
+    reference = encoder.grid.view(1, 60, 1, 2).expand(2, -1, -1, -1)
+    bev_map = bev.transpose(1, 2).reshape(2, 8, 6, 10)
+    x = layer.norms[0](bev + layer.between_cells(bev + position, reference, [bev_map], [1]))
+    x = layer.norms[1](x + layer.cameras(x + position, levels, STRIDES, cells))
+    x = layer.norms[2](x + layer.feed_forward[3](layer.feed_forward[0](x).relu()))
+    torch.testing.assert_close(layer(bev, position, encoder.grid, levels, STRIDES, cells), x)
+
+
+def test_row_and_column_vectors_belong_to_the_rows_and_columns_of_the_map() -> None:
+    levels, views = _inputs()
+    encoder = _encoder()
+    seen: list[Tensor] = []
+    encoder.layers[0].register_forward_pre_hook(lambda _, args: seen.append(args[1].view(6, 10, 8)))
+    encoder(levels, views)
+    with torch.no_grad():
+        encoder.rows[2] += 1
+        encoder.columns[:, 7] += 1
+    encoder(levels, views)
+    changed = seen[0] != seen[1]
+    assert changed[..., :4].any(-1).nonzero().tolist() == [[2, column] for column in range(10)]
+    assert changed[..., 4:].any(-1).nonzero().tolist() == [[row, 7] for row in range(6)]
+
+
+@pytest.mark.parametrize("part", ["between_cells", "cameras"])
+def test_dropout_follows_both_attentions(part: str) -> None:
+    levels, views = _inputs()
+    layer = _encoder(dropout=0.5).layers[0]
+    after: list[Tensor] = []
+    layer.dropout.register_forward_pre_hook(lambda _, args: after.append(args[0]))
+    produced: list[Tensor] = []
+    layer.get_submodule(part).register_forward_hook(lambda _, __, out: produced.append(out))
+    encoder = _encoder()
+    cells = SeenQueries.find(encoder.points, views)
+    layer(torch.randn(2, 60, 8), torch.randn(60, 8), encoder.grid, levels, STRIDES, cells)
+    assert any(tensor is produced[0] for tensor in after)
