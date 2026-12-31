@@ -37,7 +37,8 @@ CASES: dict[str, dict[str, dict[str, Any]]] = {
     "neck": {"fpn_lite": {"out_channels": 16}, "fpn": {"out_channels": 16}},
     "bev_encoder": {
         "ipm": BEV,
-        "bevformer_v2": {**BEV, "num_heads": 4, "num_layers": 2},
+        # With its camera embedding, the order matters: see tests/unit/test_bevformer.py.
+        "bevformer_v2": {**BEV, "num_heads": 4, "num_layers": 2, "camera_embedding": False},
     },
 }
 STRIDES = (8, 16, 32, 64)

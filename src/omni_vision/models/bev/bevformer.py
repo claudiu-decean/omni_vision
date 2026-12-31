@@ -1,8 +1,7 @@
 """``bevformer_v2``: BEV queries that gather camera features with deformable attention.
 
-Follows BEVFormer (arXiv 2203.17270) and v2 (arXiv 2211.10439), with two differences. There is no
-camera embedding, so the order of the cameras does not matter. The BEV attends only to itself;
-past frames are fused outside of the encoder, as in v2.
+Follows BEVFormer (arXiv 2203.17270) and v2 (arXiv 2211.10439). The BEV attends only to itself; past
+frames are fused outside of the encoder, as in v2.
 """
 
 from __future__ import annotations
@@ -113,7 +112,11 @@ class BevFormerLayer(nn.Module):
 
 @register("bev_encoder", "bevformer_v2")
 class BevFormerEncoder(BevEncoder):
-    """``num_points`` is per head, level and height, so 4 heights look at 8 points per level."""
+    """``num_points`` is per head, level and height, so 4 heights look at 8 points per level.
+
+    ``camera_embedding`` adds a learned vector to the features of each camera. The model then needs
+    ``num_cameras`` cameras, always in the order of training. Without it, any cameras will do.
+    """
 
     points: Tensor
     grid: Tensor
@@ -130,9 +133,12 @@ class BevFormerEncoder(BevEncoder):
         num_heights: int = 4,
         num_points: int = 2,
         dropout: float = 0.1,
+        camera_embedding: bool = True,
+        num_cameras: int = 6,
     ) -> None:
         super().__init__(out_channels, bev_size, pc_range)
-        for name, value in (("num_layers", num_layers), ("num_heights", num_heights)):
+        counts = {"num_layers": num_layers, "num_heights": num_heights, "num_cameras": num_cameras}
+        for name, value in counts.items():
             if not isinstance(value, int) or value < 1:
                 raise ConfigError(f"model.bev_encoder.{name} must be a positive int, got {value!r}")
         if out_channels % 2:
@@ -142,6 +148,9 @@ class BevFormerEncoder(BevEncoder):
         same = in_channels == out_channels
         self.project = nn.Identity() if same else nn.Conv2d(in_channels, out_channels, 1)
         self.level_embedding = nn.Parameter(torch.randn(len(self.level_strides), out_channels))
+        self.camera_embedding = (
+            nn.Parameter(torch.randn(num_cameras, out_channels)) if camera_embedding else None
+        )
         self.queries = nn.Parameter(torch.randn(rows * columns, out_channels))
         self.rows = nn.Parameter(torch.rand(rows, 1, out_channels // 2))
         self.columns = nn.Parameter(torch.rand(1, columns, out_channels // 2))
@@ -163,13 +172,21 @@ class BevFormerEncoder(BevEncoder):
         self.register_buffer("grid", grid, persistent=False)
 
     def forward(self, levels: list[Tensor], views: ViewGeometry) -> Tensor:
-        b = len(views.ego2img)
+        b, n = views.ego2img.shape[:2]
         rows, columns = self.bev_size
         cells = SeenQueries.find(self.points, views)
         maps = [
             self.project(level) + embedding[:, None, None]
             for level, embedding in zip(levels, self.level_embedding, strict=True)
         ]
+        if self.camera_embedding is not None:
+            if n != len(self.camera_embedding):
+                raise ValueError(
+                    f"model.bev_encoder.num_cameras is {len(self.camera_embedding)}, got {n} "
+                    "cameras; set it to that, or camera_embedding=false for any number"
+                )
+            cameras = self.camera_embedding.repeat(b, 1)[:, :, None, None]  # [B*N, C, 1, 1]
+            maps = [m + cameras for m in maps]
         position = torch.cat(
             [self.rows.expand(-1, columns, -1), self.columns.expand(rows, -1, -1)], dim=-1
         ).flatten(0, 1)

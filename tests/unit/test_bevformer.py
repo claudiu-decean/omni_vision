@@ -19,7 +19,7 @@ STRIDES = (8, 16)
 def _encoder(**kw: Any) -> Any:
     torch.manual_seed(0)
     cfg = {"name": "bevformer_v2", "out_channels": 8, "bev_size": [6, 10], "pc_range": RANGE}
-    small = {"num_heads": 2, "num_layers": 1, **kw}
+    small = {"num_heads": 2, "num_layers": 1, "num_cameras": 3, **kw}
     return build("bev_encoder", {**cfg, **small}, in_channels=8, level_strides=STRIDES)
 
 
@@ -96,7 +96,14 @@ def test_the_position_steers_both_attentions() -> None:
 
 def test_every_part_of_a_layer_has_an_effect() -> None:
     levels, views = _inputs()
-    parts = ["queries", "rows", "columns", "level_embedding", "layers.1.between_cells.value.weight"]
+    parts = [
+        "queries",
+        "rows",
+        "columns",
+        "level_embedding",
+        "camera_embedding",
+        "layers.1.between_cells.value.weight",
+    ]
     parts += ["layers.0.cameras.attention.value.weight", "layers.1.feed_forward.0.weight"]
     for name in parts:
         # The offsets and weights start at zero, so a position has no effect without this.
@@ -118,7 +125,49 @@ def test_dropout_is_active_only_in_training() -> None:
     assert torch.equal(encoder(levels, views), encoder(levels, views))
 
 
-@pytest.mark.parametrize("bad", [{"num_layers": 0}, {"num_heights": 0}, {"out_channels": 7}])
+@pytest.mark.parametrize(
+    "bad", [{"num_layers": 0}, {"num_heights": 0}, {"num_cameras": 0}, {"out_channels": 7}]
+)
 def test_impossible_settings_are_named(bad: dict[str, int]) -> None:
     with pytest.raises(ConfigError, match=next(iter(bad))):
         _encoder(**bad)
+
+
+def test_each_camera_has_its_own_embedding() -> None:
+    levels, views = _inputs()
+    encoder = _encoder().eval()
+    before = encoder(levels, views)
+    order = [2, 0, 1]
+    shuffled = [m.view(2, 3, *m.shape[1:])[:, order].flatten(0, 1) for m in levels]
+    moved = ViewGeometry(views.ego2img[:, order], views.focal[:, order], SIZE)
+    assert not torch.allclose(encoder(shuffled, moved), before, atol=1e-3)
+    with torch.no_grad():  # the embeddings follow their cameras, in both samples
+        encoder.camera_embedding.copy_(encoder.camera_embedding[order].clone())
+    torch.testing.assert_close(encoder(shuffled, moved), before, atol=1e-5, rtol=1e-4)
+
+
+def test_the_camera_embedding_fixes_the_number_of_cameras() -> None:
+    levels, views = _inputs()
+    with pytest.raises(ValueError, match=r"num_cameras.* 6.*got 3.*camera_embedding"):
+        _encoder(num_cameras=6)(levels, views)
+    without = _encoder(num_cameras=6, camera_embedding=False)
+    assert "camera_embedding" not in without.state_dict()
+    assert without(levels, views).shape == (2, 8, 6, 10)
+
+
+def test_the_camera_embedding_is_on_for_six_cameras_by_default() -> None:
+    cfg = {"name": "bevformer_v2", "bev_size": [4, 4]}
+    encoder = build("bev_encoder", cfg, in_channels=256, level_strides=STRIDES)
+    assert encoder.camera_embedding.shape == (6, 256)
+
+
+def test_every_level_gets_the_camera_and_its_level_embedding() -> None:
+    levels, views = _inputs()
+    encoder = _encoder()
+    seen: list[Any] = []
+    encoder.layers[0].register_forward_pre_hook(lambda _, args: seen.extend(args[3]))
+    encoder([torch.zeros_like(m) for m in levels], views)
+    assert len(seen) == 2
+    for level, features in enumerate(seen):
+        expected = encoder.camera_embedding.repeat(2, 1) + encoder.level_embedding[level]
+        torch.testing.assert_close(features, expected[..., None, None].expand_as(features))
