@@ -1,0 +1,41 @@
+"""Train in stages: ``python -m omni_vision.cli.pipeline pipeline=<name> [key=value ...]``.
+
+Each stage is a normal training run in ``<run dir>/<stage>``. The whole plan is checked before
+the first stage starts.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+from functools import partial
+from pathlib import Path
+
+import hydra
+from hydra.core.hydra_config import HydraConfig
+from omegaconf import DictConfig
+
+from omni_vision.config import CONFIG_DIR
+from omni_vision.core.errors import OmniVisionError
+from omni_vision.pipeline.plan import load_plan
+from omni_vision.pipeline.runner import run_pipeline, run_stage
+
+log = logging.getLogger("omni_vision.pipeline")
+
+
+@hydra.main(config_path=str(CONFIG_DIR), config_name="pipeline", version_base="1.3")
+def main(cfg: DictConfig) -> None:
+    out_dir = Path(HydraConfig.get().runtime.output_dir)
+    env = dict(os.environ)  # checking the plan builds trainers, which can change it
+    try:
+        stages = load_plan(cfg)
+        for name, ckpt in run_pipeline(stages, out_dir, partial(run_stage, env=env)).items():
+            log.info("%s: %s", name, ckpt)
+    except OmniVisionError as err:
+        log.error("%s", err)
+        sys.exit(1)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

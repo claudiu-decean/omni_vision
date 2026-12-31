@@ -8,6 +8,7 @@ from typing import Any
 
 from hydra import compose as _hydra_compose
 from hydra import initialize_config_dir
+from hydra.core.global_hydra import GlobalHydra
 from omegaconf import DictConfig
 
 from omni_vision.core.errors import ConfigError
@@ -37,9 +38,14 @@ CONFIG_DIR: Path = find_config_dir()
 
 
 def compose(overrides: Sequence[str] = (), config_name: str = "config") -> DictConfig:
-    """Compose the config tree outside a Hydra app (tests, notebooks, eval/export)."""
-    with initialize_config_dir(config_dir=str(CONFIG_DIR), version_base="1.3"):
-        return _hydra_compose(config_name=config_name, overrides=list(overrides))
+    """Compose the config tree in tests, notebooks, eval/export, or inside a running Hydra app."""
+    running = GlobalHydra.instance().hydra
+    GlobalHydra.instance().clear()  # Hydra refuses to start twice
+    try:
+        with initialize_config_dir(config_dir=str(CONFIG_DIR), version_base="1.3"):
+            return _hydra_compose(config_name=config_name, overrides=list(overrides))
+    finally:
+        GlobalHydra.instance().hydra = running
 
 
 def active_teachers(cfg: Mapping[str, Any] | DictConfig) -> list[str]:
