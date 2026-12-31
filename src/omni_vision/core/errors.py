@@ -80,6 +80,10 @@ class TeacherCacheMismatchError(OmniVisionError, ValueError):
     """The offline teacher cache does not match the current config."""
 
 
+class StageFailedError(OmniVisionError, RuntimeError):
+    """A stage of a pipeline did not finish."""
+
+
 class ExportParityError(OmniVisionError, RuntimeError):
     """An exported model's outputs do not match PyTorch."""
 

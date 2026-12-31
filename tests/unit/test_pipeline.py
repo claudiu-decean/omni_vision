@@ -221,6 +221,7 @@ def test_checking_downloads_nothing_and_ignores_unused_teachers(
         raise AssertionError("checking a plan must not download weights")
 
     monkeypatch.setattr("timm.models._builder.load_pretrained", no_download)
+    monkeypatch.setattr("omni_vision.training.module.build_teachers", no_download)
     unused = ["+teachers@teachers.unused=tiny_vit", "+teachers.unused.wrong=1"]
     load_plan(_cfg(second={"overrides": ["model.encoders.image.pretrained=true", *unused]}))
 
@@ -267,6 +268,10 @@ def test_averaged_weights_need_ema_in_the_source() -> None:
         ("+trainer.check_val_every_n_epoch=5", "never validates"),
         ("trainer.max_epochs=0", "max_epochs"),
         ("logger.name=foo", "logger 'foo'.*mlflow"),
+        ("+trainer.limit_train_batches=0", "limit_train_batches"),
+        ("+data.seed=3", r"data has unknown settings: seed"),
+        ("+data.split=val", r"data has unknown settings: split"),
+        ("data.num_val=0", r"data\.num_val is 0"),
         ("+data.foo=1", r"data has unknown settings: foo"),
         ("+teachers.dinov3.emb=3", r"teachers\.dinov3 has unknown settings: emb"),
         ("optim.lr=abc", "abc"),
@@ -388,9 +393,11 @@ def test_the_history_of_an_existing_checkpoint_counts(tiny_ckpt: Path) -> None:
     fourth = {**_split("last"), "init": INIT}  # needs `backbone`, so that one is trained
     _plan(reuse, backbone=_split("last"), third=third, fourth=fourth)
 
-    ckpt["data_history"] = [last, official]
+    ckpt["data_history"] = [last, last, official]  # each scene is named once
     torch.save(ckpt, tiny_ckpt)
-    with pytest.raises(ConfigError, match=r"stages\.third.*'second'.*scene-0103"):
+    with pytest.raises(
+        ConfigError, match=r"'second' may have trained on: scene-0103, scene-0916\. "
+    ):
         _plan(reuse, third=third)
 
 

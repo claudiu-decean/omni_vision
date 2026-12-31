@@ -6,16 +6,16 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 
 | ID | AC | Level | Test | File | Status |
 |---|---|---|---|---|---|
-| TC1 | AC1.1 | integration | test_pipeline_two_stages_detector_starts_from_backbone_weights | tests/integration/test_pipeline.py | planned |
-| TC2 | AC1.1 | unit | test_stages_run_in_dependency_order_with_quoted_overrides | tests/unit/test_pipeline.py | planned |
+| TC1 | AC1.1 | integration | test_pipeline_two_stages_detector_starts_from_backbone_weights | tests/integration/test_pipeline.py | green |
+| TC2 | AC1.1 | unit | test_stages_run_in_dependency_order_with_quoted_overrides | tests/unit/test_pipeline_runner.py | green |
 | TC3 | AC1.2 | unit | test_frozen_encoder_unchanged_no_grad_eval_mode | tests/unit/test_freeze.py | green |
 | TC4 | AC1.2 | unit | test_frozen_batchnorm_and_droppath_stay_fixed | tests/unit/test_freeze.py | green |
 | TC5 | AC1.3 | unit | test_unfrozen_encoder_trains_with_backbone_lr | tests/unit/test_freeze.py | green |
 | TC6 | AC1.1 | unit | test_init_loads_only_named_modules_and_prefers_ema | tests/unit/test_init_from.py | green |
-| TC7 | AC1.4 | unit | test_existing_ckpt_skips_stage | tests/unit/test_pipeline.py | planned |
+| TC7 | AC1.4 | unit | test_existing_ckpt_skips_stage | tests/unit/test_pipeline_runner.py | green |
 | TC8 | AC1.5 | integration | test_resume_skips_finished_and_continues_from_last | tests/integration/test_pipeline.py | planned |
 | TC9 | AC1.5 | unit | test_resume_with_changed_config_lists_differences | tests/unit/test_pipeline.py | planned |
-| TC10 | AC1.6 | unit | test_failed_stage_stops_pipeline_and_is_named | tests/unit/test_pipeline.py | planned |
+| TC10 | AC1.6 | unit | test_failed_stage_stops_pipeline_and_is_named | tests/unit/test_pipeline_runner.py | green |
 | TC11 | AC1.7 | unit | test_bad_reference_cycle_or_module_fails_before_training | tests/unit/test_pipeline.py | green |
 | TC12 | AC1.7 | unit | test_shape_mismatch_between_stages_fails_before_training | tests/unit/test_pipeline.py | green |
 | TC13 | AC1.8 | unit | test_different_val_splits_fail_before_training | tests/unit/test_pipeline.py | green |

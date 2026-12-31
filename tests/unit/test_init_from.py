@@ -269,11 +269,17 @@ def test_checkpoints_remember_the_data_of_earlier_runs(
     assert counts(changed) == [16, 8, 12, 16]
 
 
-def test_the_recorded_folder_does_not_depend_on_the_working_folder(
+def test_the_record_has_the_seed_an_absolute_folder_and_no_secrets(
     tiny_overrides: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    plain = OmegaConf.to_container(compose([*tiny_overrides, "+data.root=images"]), resolve=True)
+    plain = OmegaConf.to_container(
+        compose([*tiny_overrides, "+data.root=images", "+data.token=hunter2", "seed=7"]),
+        resolve=True,
+    )
     monkeypatch.chdir(tmp_path)
     ckpt: dict[str, Any] = {"state_dict": {}}
     OmniLightningModule(cast(dict[str, Any], plain)).on_save_checkpoint(ckpt)
-    assert ckpt["data_history"][0]["data"]["root"] == str(tmp_path / "images")
+    (record,) = ckpt["data_history"]
+    assert record["data"]["root"] == str(tmp_path / "images")
+    assert record["seed"] == 7
+    assert "hunter2" not in str(ckpt)

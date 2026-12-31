@@ -56,9 +56,14 @@ def try_settings(
     return module.model
 
 
-def _check_arguments(group: str, node: Mapping[str, Any], path: str) -> None:
+def _check_arguments(
+    group: str, node: Mapping[str, Any], path: str, given: tuple[str, ...] = ()
+) -> None:
+    """``given`` are arguments that training fills in itself, so the config must not."""
     component = REGISTRY.get(group, str(node.get("name")), path=path)
-    parameters = inspect.signature(component).parameters
+    parameters = dict(inspect.signature(component).parameters)
+    for key in given:
+        parameters.pop(key, None)
     if any(p.kind is p.VAR_KEYWORD for p in parameters.values()):
         return
     if unknown := [k for k in node if k not in parameters and k != "name"]:
@@ -69,10 +74,13 @@ def _check_arguments(group: str, node: Mapping[str, Any], path: str) -> None:
 
 def _check_data(cfg: Mapping[str, Any]) -> None:
     data = cfg["data"]
-    _check_arguments("dataset", {k: v for k, v in data.items() if k not in LOADER_KEYS}, "data")
+    settings = {k: v for k, v in data.items() if k not in LOADER_KEYS}
+    _check_arguments("dataset", settings, "data", given=("split", "seed"))
     OmniDataModule(data, seed=int(cfg["seed"])).loader([])  # type: ignore[arg-type]
     if "root" in data and not Path(data["root"]).is_dir():
         raise ConfigError(f"data.root is not a folder: {data['root']}")
+    if data.get("num_val") == 0 and cfg["trainer"].get("limit_val_batches") != 0:
+        raise ConfigError("data.num_val is 0, so the stage would have no best.ckpt")
     if data.get("val_split", "last") not in VAL_SPLITS:
         raise ConfigError(
             f"data.val_split is {data['val_split']!r}. Available: {', '.join(VAL_SPLITS)}"
@@ -91,11 +99,13 @@ def _check_trainer(trainer: Mapping[str, Any], model: OmniModel) -> None:
     epochs, every = trainer.get("max_epochs"), trainer.get("check_val_every_n_epoch") or 1
     if epochs == 0:
         raise ConfigError("trainer.max_epochs is 0, so the stage would have no result")
+    if trainer.get("limit_train_batches") == 0:
+        raise ConfigError("trainer.limit_train_batches is 0, so the stage would have no result")
     if trainer.get("limit_val_batches") == 0:
         return  # the last checkpoint is also the best one, whatever the monitor is
     if epochs is not None and 0 < epochs < every:
         raise ConfigError(
-            f"the stage never validates, so it would have no best checkpoint: "
+            f"the stage never validates, but every stage of a pipeline needs a best.ckpt: "
             f"trainer.max_epochs={epochs} and trainer.check_val_every_n_epoch={every}"
         )
     monitor = trainer.get("monitor", "val/loss")
