@@ -5,6 +5,7 @@ import torch
 from torch import Tensor
 
 from omni_vision.components import build
+from omni_vision.core.errors import ConfigError
 from omni_vision.core.geometry import focal_length, project
 from omni_vision.core.types import ViewGeometry
 from omni_vision.models.bev.sampling import cell_centers, is_seen, sample_level
@@ -120,3 +121,17 @@ def test_ipm_puts_a_feature_on_its_viewing_ray() -> None:
     assert lit[near].all()
     far = ((where - center).abs() > 8 + 1e-3).any(-1)
     assert not lit[far | (depth < 0)].any()
+
+
+def test_seen_points_at_the_image_border_keep_their_full_value() -> None:
+    pixels = torch.tensor([[[[-0.5, -0.5], [799.4, 447.4], [0.0, 200.0]]]])
+    for stride in (8, 16, 32, 64):
+        level = torch.ones(1, 1, -(-448 // stride), -(-800 // stride))
+        out = sample_level(level, stride, pixels, torch.ones(1, 1, 3, dtype=torch.bool))
+        torch.testing.assert_close(out, torch.ones(1, 1, 1, 3))
+
+
+@pytest.mark.parametrize("heights", [0, 2.5, "4"])
+def test_ipm_rejects_an_impossible_number_of_heights(heights: Any) -> None:
+    with pytest.raises(ConfigError, match=r"model\.bev_encoder\.num_heights"):
+        _ipm(num_heights=heights)

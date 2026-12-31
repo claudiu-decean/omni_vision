@@ -3,6 +3,8 @@
 A new component must be added to ``CASES``: ``test_every_component_has_a_case`` fails until it is.
 """
 
+import itertools
+import math
 from typing import Any
 
 import pytest
@@ -13,12 +15,13 @@ from omni_vision.components import available, build
 from omni_vision.core.contracts import (
     BEV_ENCODER,
     ENCODER,
+    EXTRA_ENCODER,
     IMAGE_ENCODER,
     MULTILEVEL_NECK,
     NECK,
     check_contract,
 )
-from omni_vision.core.geometry import focal_length
+from omni_vision.core.geometry import focal_length, project, rigid_transform
 from omni_vision.core.types import ViewGeometry
 
 BEV: dict[str, Any] = {
@@ -52,9 +55,16 @@ def test_every_component_has_a_case(group: str) -> None:  # TC15
     assert sorted(CASES[group]) == available(group)
 
 
-def test_image_encoder_contract() -> None:
-    encoder = _build("modality", "timm_image")
-    check_contract(encoder, {**ENCODER, **IMAGE_ENCODER}, path="model", name="timm_image")
+@pytest.mark.parametrize("name", CASES["modality"])
+def test_encoder_contract(name: str) -> None:
+    encoder = _build("modality", name)
+    check_contract(encoder, ENCODER, path="model.encoders", name=name)
+    if encoder.modality != "image":
+        check_contract(encoder, EXTRA_ENCODER, path="model.encoders", name=name)
+        channels = CASES["modality"][name]["in_channels"]
+        assert encoder(torch.rand(2, channels, 64, 96)).shape[:2] == (2, encoder.out_channels)
+        return
+    check_contract(encoder, IMAGE_ENCODER, path="model.encoders", name=name)
     maps = encoder(torch.rand(2, 3, 64, 96))
     assert [tuple(m.shape) for m in maps] == [
         (2, c, 64 // s, 96 // s) for c, s in zip(encoder.channels, encoder.strides, strict=True)
@@ -81,7 +91,11 @@ def test_neck_contract(name: str, size: tuple[int, int]) -> None:
 
 def _inputs(size: tuple[int, int], b: int = 2, n: int = 3) -> tuple[list[Tensor], ViewGeometry]:
     cfg = {"name": "synthetic_multiview", "cameras": n, "image_size": size}
-    ego2img = build("dataset", cfg).ego2img.expand(b, n, 4, 4)
+    # Each sample has its own cameras: the car of sample i is turned by i * 0.7 rad.
+    turn = [
+        rigid_transform([math.cos(i * 0.35), 0, 0, math.sin(i * 0.35)], [0, 0, 0]) for i in range(b)
+    ]
+    ego2img = build("dataset", cfg).ego2img @ torch.stack(turn).float()[:, None]
     levels = [torch.rand(b * n, 16, _ceil(size[0], s), _ceil(size[1], s)) for s in STRIDES]
     return levels, ViewGeometry(ego2img, focal_length(ego2img), size)
 
@@ -131,3 +145,29 @@ def test_bev_encoder_accepts_cells_that_no_camera_sees(name: str) -> None:
     one = ViewGeometry(views.ego2img[:, :1], views.focal[:, :1], views.image_size)
     bev = _bev(name)([m[:2] for m in levels], one)
     assert bev.isfinite().all()
+
+
+@pytest.mark.parametrize("name", CASES["bev_encoder"])
+def test_a_bev_cell_depends_most_on_the_camera_that_sees_it(name: str) -> None:
+    """Finds mirrored or transposed maps and mixed-up cameras, which have the right shape."""
+    encoder = _bev(name).eval()
+    levels, views = _inputs(SIZES[0])
+    for level in levels:
+        level.requires_grad_()
+    bev = encoder(levels, views)
+    (rows, columns), (x0, y0, z0, x1, y1, z1) = encoder.bev_size, encoder.pc_range
+    right = []
+    for sample, row, column in itertools.product(range(2), range(rows), range(columns)):
+        x, y = x0 + (column + 0.5) * (x1 - x0) / columns, y0 + (row + 0.5) * (y1 - y0) / rows
+        pillar = torch.tensor([[x, y, z0 + (z1 - z0) * k / 20] for k in range(21)])
+        pixels, depth = project(pillar, views.ego2img[sample])
+        inside = (pixels >= 0) & (pixels < torch.tensor([96, 64]))
+        seen = (inside.all(-1) & (depth > 0)).any(-1)
+        if seen.sum() != 1:
+            continue
+        grads = torch.autograd.grad(bev[sample, :, row, column].sum(), levels, retain_graph=True)
+        per_camera = torch.stack([g.abs().sum((1, 2, 3)) for g in grads]).sum(0)
+        right.append(int(per_camera.argmax()) == sample * 3 + int(seen.int().argmax()))
+    assert len(right) > 40
+    # Attention between cells may move a few of them.
+    assert sum(right) >= 0.9 * len(right)

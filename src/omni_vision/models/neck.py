@@ -77,6 +77,8 @@ class FpnNeck(nn.Module):
         self.start = start
         self.lateral = nn.ModuleList(nn.Conv2d(c, out_channels, 1) for c in used)
         self.smooth = nn.ModuleList(self._conv(out_channels, 1) for _ in used)
+        # Their cells are centered a quarter of a cell to the upper left of where a cell of that
+        # stride should be, as in other feature pyramids. The weights can make up for it.
         self.extra = nn.ModuleList(
             self._conv(out_channels, 2) for _ in range(num_levels - len(used))
         )
