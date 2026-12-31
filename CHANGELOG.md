@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/claudiu-decean/omni_vision/compare/omni-vision-v0.2.0...omni-vision-v0.3.0) (2026-12-31)
+
+
+### Features
+
+* **pipeline:** run the stages with one command ([#58](https://github.com/claudiu-decean/omni_vision/issues/58)) ([47f9350](https://github.com/claudiu-decean/omni_vision/commit/47f935039c4f0673f20d4786bf41db5632e11b0a))
+
 ## [0.2.0](https://github.com/claudiu-decean/omni_vision/compare/omni-vision-v0.1.0...omni-vision-v0.2.0) (2026-12-31)
 
 
