@@ -36,6 +36,15 @@ def _is_pyramid(value: Any) -> bool:
     )
 
 
+def _is_range(value: Any) -> bool:
+    return (
+        isinstance(value, list | tuple)
+        and len(value) == 6
+        and all(isinstance(v, int | float) for v in value)
+        and all(low < high for low, high in zip(value[:3], value[3:], strict=True))
+    )
+
+
 _SIZE = Attribute("a positive int", _is_size)
 
 ENCODER: Contract = {
@@ -50,6 +59,20 @@ IMAGE_ENCODER: Contract = {
     ),
 }
 NECK: Contract = {"out_channels": _SIZE, "summary_channels": _SIZE}
+MULTILEVEL_NECK: Contract = {
+    "level_strides": Attribute(
+        "the strides of its feature levels, which model.bev_encoder reads",
+        lambda v: isinstance(v, list | tuple) and len(v) > 0 and all(map(_is_size, v)),
+    ),
+}
+BEV_ENCODER: Contract = {
+    "out_channels": _SIZE,
+    "bev_size": Attribute(
+        "(rows, columns)",
+        lambda v: isinstance(v, list | tuple) and len(v) == 2 and all(map(_is_size, v)),
+    ),
+    "pc_range": Attribute("(x0, y0, z0, x1, y1, z1) with each start below its end", _is_range),
+}
 _METHOD = Attribute("a method", callable)
 TASK: Contract = {
     "requires": Attribute("the batch keys it needs", lambda v: isinstance(v, list | tuple)),

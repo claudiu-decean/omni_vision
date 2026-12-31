@@ -1,6 +1,7 @@
 import pytest
 import torch
 
+from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import build
 from omni_vision.models.fusion import SumFusion
 from omni_vision.models.neck import FpnLiteNeck
@@ -44,3 +45,38 @@ def test_sum_fusion_resizes_mismatched_grid() -> None:
     fusion = SumFusion(out_channels=6, in_channels={"lidar": 3})
     out = fusion(torch.zeros(1, 6, 4, 5), {"lidar": torch.rand(1, 3, 8, 10)})
     assert out.shape == (1, 6, 4, 5)
+
+
+@pytest.mark.parametrize(
+    ("start", "levels", "strides"),
+    [(1, 4, (8, 16, 32, 64)), (2, 2, (16, 32)), (0, 6, (4, 8, 16, 32, 64, 128))],
+)
+def test_fpn_levels_match_their_strides(start: int, levels: int, strides: tuple[int, ...]) -> None:
+    cfg = {"name": "fpn", "out_channels": 12, "start": start, "num_levels": levels}
+    neck = build("neck", cfg, in_channels=CHANNELS)
+    assert neck.level_strides == strides
+    pyr = _pyramid(h=128, w=256)
+    f = neck(pyr)
+    assert [tuple(m.shape) for m in f.levels] == [(2, 12, 128 // s, 256 // s) for s in strides]
+    assert f.dense is f.levels[strides.index(16)]
+    assert f.summary.shape == (2, neck.summary_channels)
+    assert f.pyramid is pyr
+
+
+def test_fpn_passes_context_down_but_not_up() -> None:
+    neck = build("neck", {"name": "fpn", "out_channels": 8}, in_channels=CHANNELS)
+    pyr = _pyramid()
+    before = neck(pyr).levels
+    deep, shallow = [*pyr[:3], pyr[3] + 1], [pyr[0], pyr[1] + 1, *pyr[2:]]
+    assert [not torch.equal(a, b) for a, b in zip(before, neck(deep).levels, strict=True)] == [
+        True, True, True, True,
+    ]  # fmt: skip
+    assert [not torch.equal(a, b) for a, b in zip(before, neck(shallow).levels, strict=True)] == [
+        True, False, False, False,
+    ]  # fmt: skip
+
+
+@pytest.mark.parametrize("bad", [{"start": 3}, {"start": -1}, {"num_levels": 2}])
+def test_fpn_rejects_levels_it_cannot_build(bad: dict[str, int]) -> None:
+    with pytest.raises(ConfigError, match=r"model\.neck\.(start|num_levels)"):
+        build("neck", {"name": "fpn", **bad}, in_channels=CHANNELS)
