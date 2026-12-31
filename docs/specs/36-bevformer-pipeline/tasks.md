@@ -64,6 +64,7 @@ New `Features` fields, registry groups and shape errors. Files: `core/types.py`,
 ### T5.2 `fpn` neck
 Files: `models/neck.py`, `configs/model/`.
 ### T5.3 `ipm` encoder and the contract suite
+From the review of #62: test the encoders at 448x800, where the stride-64 level is wider than the image; the suite also checks the shape of the BEV map against `out_channels` and `bev_size`, and that a neck with `level_strides` returns as many levels.
 The simple encoder first: it exercises the geometry without attention. Tests: TC15. Files: `models/bev/base.py`, `models/bev/ipm.py`, `tests/contracts/`.
 ### T5.4 Deformable attention
 Tests: TC29. Files: `models/bev/deformable.py`.
@@ -72,6 +73,7 @@ Spatial cross-attention plus self-attention on the current BEV. Tests: TC15. Fil
 
 ## T6: Detection head and task (covers AC4.1, AC4.2, AC4.4, AC4.6)
 Depends on T5. Adds `scipy` as a direct dependency. Two PRs: T6.1–T6.2, then T6.3–T6.4.
+From the review of #62: the detector must train with DDP although no task may read `summary` or `dense` (freeze or drop the unused neck parameters, or set the strategy).
 ### T6.1 Matcher
 Tests: TC31. Files: `models/detection/matcher.py`, `pyproject.toml`.
 ### T6.2 `deformable_detr_3d` head

@@ -10,7 +10,11 @@ MASK = "***"
 _SENSITIVE = r"token|key|secret|passw|pwd|credential|auth(?!or)"
 _SECRET_KEY = re.compile(_SENSITIVE, re.IGNORECASE)
 # A number under another sensitive name is a setting, such as num_tokens or key_dim.
-_SECRET_NUMBER = re.compile(r"(token|key)$|secret|passw|pwd|credential|auth(?!or)", re.IGNORECASE)
+_SECRET_NUMBER = re.compile(
+    r"(token|key)$|(api|access|private)_?(key|token)|token_?(id|value)"
+    r"|secret|passw|pwd|credential|auth(?!or)",
+    re.IGNORECASE,
+)
 _URL_CREDENTIALS = re.compile(r"(\w+://)[^/\s]+@")  # up to the last @
 _URL_SECRET = re.compile(rf"([?&][^=&\s]*(?:{_SENSITIVE})[^=&\s]*=)[^&\s]+", re.IGNORECASE)
 

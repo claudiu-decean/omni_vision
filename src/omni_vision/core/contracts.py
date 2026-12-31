@@ -6,6 +6,7 @@ these attributes, not by class, so any registered ``nn.Module`` that has them ca
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -40,7 +41,7 @@ def _is_range(value: Any) -> bool:
     return (
         isinstance(value, list | tuple)
         and len(value) == 6
-        and all(isinstance(v, int | float) for v in value)
+        and all(isinstance(v, int | float) and math.isfinite(v) for v in value)
         and all(low < high for low, high in zip(value[:3], value[3:], strict=True))
     )
 
@@ -71,7 +72,9 @@ BEV_ENCODER: Contract = {
         "(rows, columns)",
         lambda v: isinstance(v, list | tuple) and len(v) == 2 and all(map(_is_size, v)),
     ),
-    "pc_range": Attribute("(x0, y0, z0, x1, y1, z1) with each start below its end", _is_range),
+    "pc_range": Attribute(
+        "(x0, y0, z0, x1, y1, z1), finite, with each start below its end", _is_range
+    ),
 }
 _METHOD = Attribute("a method", callable)
 TASK: Contract = {

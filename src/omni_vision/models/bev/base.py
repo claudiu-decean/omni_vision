@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from torch import Tensor, nn
 
+from omni_vision.core.contracts import BEV_ENCODER, check_contract
 from omni_vision.core.types import ViewGeometry
 
 
@@ -21,9 +22,15 @@ class BevEncoder(nn.Module):
     ) -> None:
         super().__init__()
         self.out_channels = out_channels
-        self.bev_size = (int(bev_size[0]), int(bev_size[1]))
-        self.pc_range = tuple(float(v) for v in pc_range)
+        self.bev_size, self.pc_range = bev_size, pc_range
+        # Before a subclass uses them.
+        check_contract(self, BEV_ENCODER, path="model.bev_encoder", name=type(self).__name__)
+        self.bev_size, self.pc_range = tuple(bev_size), tuple(pc_range)
 
     def forward(self, levels: list[Tensor], views: ViewGeometry) -> Tensor:
-        """``levels`` are ``[B*N, C, h, w]``; returns ``[B, out_channels, Hb, Wb]``."""
+        """``levels`` are ``[B*N, C, h, w]``; returns ``[B, out_channels, Hb, Wb]``.
+
+        Divide pixels by ``stride * (w, h)`` of a level to sample it, not by the image size: a
+        level whose stride does not divide the image size covers more than the image.
+        """
         raise NotImplementedError

@@ -351,6 +351,29 @@ def test_image_shape_must_fit_the_model(monkeypatch: pytest.MonkeyPatch) -> None
         detector.features({"image": _multiview()["image"]})
 
 
+@pytest.mark.parametrize("shape", [(2, 3, 4, 4), (2, 1, 3, 4, 4), (2, 2, 5, 4, 4), (2, 2, 3, 3, 4)])
+def test_ego2img_must_match_the_images(
+    monkeypatch: pytest.MonkeyPatch, shape: tuple[int, ...]
+) -> None:
+    model = build_model(_bev_cfg(monkeypatch), {}, {})
+    with pytest.raises(ValueError, match=r"ego2img.*\[2, 2, 3, 4, 4\]"):
+        model.features({**_multiview(), "ego2img": torch.rand(shape)})
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("bev_size", 4), ("bev_size", [4]), ("bev_size", [4.7, 6]),
+        ("pc_range", [0, 0, 0, 1, 1]), ("pc_range", [0, 0, 0, 1, 1, float("inf")]),
+    ],
+)  # fmt: skip
+def test_bev_encoder_base_names_a_bad_setting(setting: str, value: Any) -> None:
+    good: dict[str, Any] = {"out_channels": 8, "bev_size": [4, 6], "pc_range": list(PC_RANGE)}
+    with pytest.raises(ConfigError, match=rf"model\.bev_encoder: .*'{setting}'"):
+        BevEncoder(**{**good, setting: value})
+    assert BevEncoder(**good).bev_size == (4, 6)
+
+
 def test_bev_encoder_contract_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:  # TC16
     class NoSize(nn.Module):
         out_channels, pc_range = 8, PC_RANGE

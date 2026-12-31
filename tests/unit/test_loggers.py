@@ -121,4 +121,25 @@ def test_numbers_are_not_secrets() -> None:
     assert redact({"tokens": ["a", 1], "key": "5", "auth": {"a": 1}}) == dict.fromkeys(
         ("tokens", "key", "auth"), MASK
     )
-    assert redact({"api_key": 12345, "password": 678}) == {"api_key": MASK, "password": MASK}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "api_key",
+        "password",
+        "hf_token",
+        "api_keys",
+        "access_key_id",
+        "apiKeyV2",
+        "secret_key_1",
+        "private_key_id",
+        "token_value",
+        "token_id",
+        "auth",
+        "accessTokenId",
+    ],
+)
+@pytest.mark.parametrize("value", [12345, [123, 4]])
+def test_numeric_secrets_are_masked(name: str, value: Any) -> None:
+    assert redact({name: value}) == {name: MASK}

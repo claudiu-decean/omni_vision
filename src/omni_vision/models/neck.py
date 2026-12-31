@@ -51,6 +51,8 @@ class FpnNeck(nn.Module):
 
     It uses the backbone stages from ``start`` on; each level past the last stage halves the one
     before. ``dense`` is the stride-16 level and ``summary`` is the one of ``fpn_lite``.
+    What no task uses gets no gradient, and DDP then needs
+    ``trainer.strategy=ddp_find_unused_parameters_true``.
     """
 
     def __init__(

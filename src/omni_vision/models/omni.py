@@ -111,6 +111,12 @@ class OmniModel(nn.Module):
             )
         if EGO2IMG not in inputs:
             raise MissingModalityError("bev_encoder", EGO2IMG, _present(inputs))
+        expected = [*image.shape[:3], 4, 4]
+        if list(inputs[EGO2IMG].shape) != expected:
+            raise ValueError(
+                f"{EGO2IMG} must be [B,T,N,4,4] like the images, {expected}, "
+                f"got {list(inputs[EGO2IMG].shape)}"
+            )
         current, ego2img = image[:, -1], inputs[EGO2IMG][:, -1]
         h, w = image.shape[-2:]
         f: Features = self.neck(self.encoders[IMAGE](current.flatten(0, 1)))
