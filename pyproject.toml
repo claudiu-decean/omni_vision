@@ -10,6 +10,7 @@ dependencies = [
   "lightning>=2.5",
   "timm>=1.0.15",
   "mlflow>=3",  # default experiment tracker
+  "scipy>=1.14",  # Hungarian matching of predicted and labeled boxes
   "transformers>=5,<6",  # DINOv3 and SigLIP2 teachers; the text API differs from 4.x
 ]
 
@@ -95,7 +96,7 @@ strict = true
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
-module = ["timm.*", "hydra.*", "torchvision.*", "coremltools.*", "onnxruntime.*", "wandb.*"]
+module = ["timm.*", "hydra.*", "torchvision.*", "coremltools.*", "onnxruntime.*", "wandb.*", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.coverage.run]

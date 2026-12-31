@@ -34,6 +34,7 @@
 | 2026-12-31 | PR review #63 | approved | One round by a separate reviewer agent, which matched the lookup against its own implementation. Its findings on the contract suite are fixed in the T5.4 PR |
 | 2026-12-31 | PR review #64 | approved | One round by a separate reviewer agent, which matched the attention against its own implementation. It showed that the contract suite refused a correct BEVFormer-like encoder and that half of the attention memory can be saved; both are fixed in the T5.5 PR |
 | 2026-12-31 | Build T5.5 (#41) | green | `bevformer_v2` with the calibration of a real mini sample at 448x800, 50x50 cells and 3 layers: CPU and MPS differ by at most 4e-6, 0.10 s per training step; a camera sees 15-25% of the cells. After 640 steps on synthetic scenes with a one-layer head, `ipm` finds 97% and `bevformer_v2` 96% of the boxes of unseen samples to within 1.5 cells (16-19% with a mirrored or transposed map) |
+| 2026-12-31 | PR review #65 | approved | One round by a separate reviewer agent on the final commit, which matched the encoder against its own implementation in both camera embedding modes. The missing tests it named are in the first T6 PR. Repeated with the camera embedding on, `bevformer_v2` still finds 96% of the synthetic boxes |
 
 ## Decisions
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.
