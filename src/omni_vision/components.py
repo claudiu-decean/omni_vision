@@ -22,6 +22,8 @@ from omni_vision.data.waymo import WaymoDataset
 from omni_vision.losses.weighting import FixedWeighting, UncertaintyWeighting
 from omni_vision.models.bev.bevformer import BevFormerEncoder
 from omni_vision.models.bev.ipm import IpmEncoder
+from omni_vision.models.detection.detr_head import DeformableDetrHead
+from omni_vision.models.detection.matcher import HungarianMatcher
 from omni_vision.models.encoders import DummyLidarEncoder, TimmImageEncoder
 from omni_vision.models.fusion import SumFusion
 from omni_vision.models.neck import FpnLiteNeck, FpnNeck
@@ -46,6 +48,8 @@ BUILTINS: tuple[type, ...] = (
     FpnNeck,
     IpmEncoder,
     BevFormerEncoder,
+    DeformableDetrHead,
+    HungarianMatcher,
     DistillFeatureTask,
     TinyViTTeacher,
     DINOv3Teacher,

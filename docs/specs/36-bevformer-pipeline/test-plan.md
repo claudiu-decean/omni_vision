@@ -32,11 +32,11 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC24 | AC3.5 | integration | test_scene_start_history_is_invalid_not_other_scene | tests/integration/test_nuscenes_multiview.py | green |
 | TC25 | AC3.6 | integration | test_missing_annotation_table_shows_layout | tests/integration/test_nuscenes_multiview.py | green |
 | TC26 | AC3.7 | unit + integration | existing PoC suite, plus test_poc_first_step_loss_unchanged | tests/unit/test_lightning_module.py | green |
-| TC27 | AC4.1 | unit | test_detector_output_shapes_per_layer | tests/unit/test_detect_3d.py | planned |
+| TC27 | AC4.1 | unit | test_detector_output_shapes_per_layer | tests/unit/test_detr_head.py | green |
 | TC28 | AC4.1 | unit | test_box_encode_decode_round_trip | tests/unit/test_boxes.py | green |
 | TC29 | AC4.1 | unit | test_deformable_sampling_known_values_and_masking | tests/unit/test_deformable.py | green |
 | TC30 | AC4.2 | unit | test_total_is_weighted_bev_plus_perspective_and_logged | tests/unit/test_detect_3d.py | planned |
-| TC31 | AC4.2 | unit | test_hungarian_known_assignment_and_masked_velocity | tests/unit/test_matcher.py | planned |
+| TC31 | AC4.2 | unit | test_hungarian_known_assignment_and_masked_velocity | tests/unit/test_matcher.py | green |
 | TC32 | AC4.3 | unit | test_perspective_gradients_reach_encoder_only_if_trainable | tests/unit/test_perspective.py | planned |
 | TC33 | AC4.3 | unit | test_perspective_targets_known_box_and_focal_scaling | tests/unit/test_perspective.py | planned |
 | TC34 | AC4.4 | unit | test_empty_sample_loss_is_finite | tests/unit/test_detect_3d.py | planned |

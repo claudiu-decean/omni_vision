@@ -1952,6 +1952,7 @@ dependencies = [
     { name = "lightning" },
     { name = "mlflow" },
     { name = "omegaconf" },
+    { name = "scipy" },
     { name = "timm" },
     { name = "transformers" },
 ]
@@ -1999,6 +2000,7 @@ requires-dist = [
     { name = "onnx", marker = "extra == 'export'", specifier = ">=1.17" },
     { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.20" },
     { name = "onnxscript", marker = "extra == 'export'", specifier = ">=0.5" },
+    { name = "scipy", specifier = ">=1.14" },
     { name = "timm", specifier = ">=1.0.15" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'cpu'", specifier = ">=2.16,<2.17", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "omni-vision", extra = "cpu" } },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'cu132'", specifier = ">=2.16,<2.17", index = "https://download.pytorch.org/whl/cu132", conflict = { package = "omni-vision", extra = "cu132" } },

@@ -12,6 +12,7 @@ import torch
 from torch import Tensor
 
 from omni_vision.components import available, build
+from omni_vision.core.boxes import encode_boxes
 from omni_vision.core.contracts import (
     BEV_ENCODER,
     ENCODER,
@@ -40,6 +41,10 @@ CASES: dict[str, dict[str, dict[str, Any]]] = {
         # With its camera embedding, the order matters: see tests/unit/test_bevformer.py.
         "bevformer_v2": {**BEV, "num_heads": 4, "num_layers": 2, "camera_embedding": False},
     },
+    "head": {
+        "deformable_detr_3d": {"num_queries": 7, "num_layers": 2, "num_heads": 2},
+    },
+    "matcher": {"hungarian_3d": {}},
 }
 STRIDES = (8, 16, 32, 64)
 PYRAMID = (4, 8, 16, 32)
@@ -185,3 +190,37 @@ def test_a_bev_cell_depends_most_on_the_camera_that_sees_it(name: str) -> None:
     assert len(right) > 40
     # Attention between cells may move a few of them.
     assert sum(right) >= 0.9 * len(right)
+
+
+@pytest.mark.parametrize("name", CASES["head"])
+def test_detection_head_contract(name: str) -> None:
+    torch.manual_seed(0)
+    where = {"bev_size": (6, 10), "pc_range": tuple(map(float, BEV["pc_range"]))}
+    head = _build("head", name, in_channels=16, num_classes=4, **where)
+    bev = torch.rand(2, 16, 6, 10, requires_grad=True)
+    out = head(bev)
+    layers, batch, queries = out["logits"].shape[:3]
+    assert batch == 2
+    assert out["logits"].shape == (layers, 2, queries, 4)
+    assert out["boxes"].shape == (layers, 2, queries, 10)
+    (out["logits"].sin().sum() + out["boxes"].sin().sum()).backward()
+    assert bev.grad is not None
+    assert bev.grad.any()
+    assert not [n for n, p in head.named_parameters() if p.grad is None]
+
+    head.eval()
+    together, alone = head(bev), head(bev[1:])
+    for key, value in together.items():
+        torch.testing.assert_close(value[:, 1:], alone[key], atol=1e-4, rtol=1e-4)
+
+
+@pytest.mark.parametrize("name", CASES["matcher"])
+def test_matcher_contract(name: str) -> None:
+    generator = torch.Generator().manual_seed(0)
+    boxes = encode_boxes(torch.rand(6, 9, generator=generator) + 1)
+    order = torch.tensor([4, 0, 3])
+    labels = torch.tensor([1, 0, 1])
+    scores = torch.full((6, 2), -4.0)
+    scores[order, labels] = 4.0
+    queries, objects = _build("matcher", name)(scores, boxes, labels, boxes[order])
+    assert queries[objects.argsort()].tolist() == order.tolist()

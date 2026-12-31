@@ -138,9 +138,15 @@ class BevFormerEncoder(BevEncoder):
     ) -> None:
         super().__init__(out_channels, bev_size, pc_range)
         counts = {"num_layers": num_layers, "num_heights": num_heights, "num_cameras": num_cameras}
+        counts |= {"num_heads": num_heads, "num_points": num_points}
         for name, value in counts.items():
             if not isinstance(value, int) or value < 1:
                 raise ConfigError(f"model.bev_encoder.{name} must be a positive int, got {value!r}")
+        if not isinstance(camera_embedding, bool):  # the text "false" would turn it on
+            raise ConfigError(
+                "model.bev_encoder.camera_embedding must be true or false, "
+                f"got {camera_embedding!r}"
+            )
         if out_channels % 2:
             raise ConfigError(f"model.bev_encoder.out_channels must be even, got {out_channels}")
         rows, columns = self.bev_size

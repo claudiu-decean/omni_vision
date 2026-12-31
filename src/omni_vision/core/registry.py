@@ -22,6 +22,7 @@ GROUPS: tuple[str, ...] = (
     "fusion",
     "bev_encoder",
     "head",
+    "matcher",
     "task",
     "teacher",
     "dataset",
