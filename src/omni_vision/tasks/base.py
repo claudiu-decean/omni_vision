@@ -15,6 +15,9 @@ class Task(nn.Module):
     """``name`` is the task key in config; ``requires`` lists the modalities it needs."""
 
     teacher: str | None = None  # set by distillation tasks
+    # True: built with in_channels, bev_size and pc_range of the BEV map instead of dense_channels
+    # and summary_channels of the neck.
+    reads_bev: bool = False
 
     def __init__(self, task_name: str, requires: Sequence[str], weight: float = 1.0) -> None:
         super().__init__()
