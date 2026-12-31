@@ -1,6 +1,6 @@
 [project]
 name = "omni-vision"
-version = "0.1.0"
+version = "0.2.0"
 description = "Configurable multi-modal, multi-task vision module (PyTorch Lightning + Hydra) with DINOv3/SigLIP2 distillation"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
