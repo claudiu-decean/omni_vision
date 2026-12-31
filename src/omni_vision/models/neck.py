@@ -51,8 +51,8 @@ class FpnNeck(nn.Module):
 
     It uses the backbone stages from ``start`` on; each level past the last stage halves the one
     before. ``dense`` is the stride-16 level and ``summary`` is the one of ``fpn_lite``.
-    What no task uses gets no gradient, and DDP then needs
-    ``trainer.strategy=ddp_find_unused_parameters_true``.
+    Without ``summary_norm`` the summary is the plain average. If no task reads the summary, turn
+    it off: DDP stops at weights that get no gradient.
     """
 
     def __init__(
@@ -61,6 +61,7 @@ class FpnNeck(nn.Module):
         out_channels: int = 256,
         start: int = 1,
         num_levels: int = 4,
+        summary_norm: bool = True,
     ) -> None:
         super().__init__()
         if not 0 <= start <= 2:
@@ -82,7 +83,7 @@ class FpnNeck(nn.Module):
         self.extra = nn.ModuleList(
             self._conv(out_channels, 2) for _ in range(num_levels - len(used))
         )
-        self.summary_norm = nn.LayerNorm(in_channels[-1])
+        self.summary_norm = nn.LayerNorm(in_channels[-1]) if summary_norm else nn.Identity()
 
     @staticmethod
     def _conv(channels: int, stride: int) -> nn.Module:

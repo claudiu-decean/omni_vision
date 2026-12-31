@@ -1,0 +1,6 @@
+# Averages the image features that each BEV cell projects to; no attention. A simple baseline.
+name: ipm
+out_channels: 256
+bev_size: [50, 50]  # rows along y, columns along x
+pc_range: [-51.2, -51.2, -3.0, 51.2, 51.2, 5.0]  # x0, y0, z0, x1, y1, z1 in m, around the car
+num_heights: 4

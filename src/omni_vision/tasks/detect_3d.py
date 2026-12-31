@@ -10,7 +10,7 @@ from torch import Tensor
 from torchvision.ops import sigmoid_focal_loss
 
 from omni_vision.core.boxes import encode_boxes
-from omni_vision.core.contracts import check_positive
+from omni_vision.core.contracts import check_positive, check_weights
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import build, register
 from omni_vision.core.types import (
@@ -69,10 +69,10 @@ class Detect3DTask(Task):
         super().__init__(task_name, requires, weight)
         path = f"tasks.{task_name}"
         check_positive(path, num_classes=num_classes)
+        check_weights(
+            path, class_weight=class_weight, box_weight=box_weight, velocity_weight=velocity_weight
+        )
         self.weights = {"cls": class_weight, "box": box_weight, "velocity": velocity_weight}
-        for name, value in zip(("class", "box", "velocity"), self.weights.values(), strict=True):
-            if value < 0:
-                raise ConfigError(f"{path}.{name}_weight must not be negative, got {value}")
         self.num_classes = num_classes
         self.pc_range = tuple(pc_range)
         self.head = build(
@@ -146,6 +146,9 @@ class Detect3DTask(Task):
     @torch.no_grad()
     def metrics(self, out: TaskOutput, target: Target) -> dict[str, Tensor]:
         """Mean distance on the ground between labeled boxes and their queries, in meters.
+
+        It is missing for a batch without boxes, so do not log it with ``sync_dist``: a process
+        that has none would leave the others waiting.
 
         It says nothing about false detections; the nuScenes metrics do.
         """

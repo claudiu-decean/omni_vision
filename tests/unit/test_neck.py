@@ -80,3 +80,15 @@ def test_fpn_passes_context_down_but_not_up() -> None:
 def test_fpn_rejects_levels_it_cannot_build(bad: dict[str, int]) -> None:
     with pytest.raises(ConfigError, match=r"model\.neck\.(start|num_levels)"):
         build("neck", {"name": "fpn", **bad}, in_channels=CHANNELS)
+
+
+def test_fpn_without_the_summary_norm_has_no_unused_weights() -> None:
+    neck = build(
+        "neck", {"name": "fpn", "out_channels": 8, "summary_norm": False}, in_channels=CHANNELS
+    )
+    pyramid = [torch.rand(2, c, 32 // 2**i, 32 // 2**i) for i, c in enumerate(CHANNELS)]
+    f = neck(pyramid)
+    torch.testing.assert_close(f.summary, pyramid[-1].mean(dim=(2, 3)))
+    total: torch.Tensor = torch.stack([level.sum() for level in f.levels]).sum()
+    total.backward()  # type: ignore[no-untyped-call]
+    assert not [n for n, p in neck.named_parameters() if p.grad is None]

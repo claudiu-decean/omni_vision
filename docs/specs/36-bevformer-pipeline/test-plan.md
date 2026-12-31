@@ -19,7 +19,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC11 | AC1.7 | unit | test_bad_reference_cycle_or_module_fails_before_training | tests/unit/test_pipeline.py | green |
 | TC12 | AC1.7 | unit | test_shape_mismatch_between_stages_fails_before_training | tests/unit/test_pipeline.py | green |
 | TC13 | AC1.8 | unit | test_different_val_splits_fail_before_training | tests/unit/test_pipeline.py | green |
-| TC14 | AC2.1 | integration | test_swapping_bev_encoder_in_config_trains | tests/integration/test_detector_train.py | planned |
+| TC14 | AC2.1 | integration | test_swapping_bev_encoder_in_config_trains | tests/integration/test_detector_train.py | green |
 | TC15 | AC2.2 | contract | test_every_component_has_a_case, test_neck_contract, test_bev_encoder_contract | tests/contracts/ | green for the groups up to T5 |
 | TC16 | AC2.3 | unit | test_contract_violation_names_config_path_and_attribute, test_neck_contract_violation_names_config_path, test_task_contract_violation_names_config_path | tests/unit/test_omni_model.py | green |
 | TC17 | AC2.4 | unit | test_non_timm_encoder_builds_and_runs, test_resnet18_backbone_builds_and_runs, test_reported_channels_and_strides_match_the_maps | tests/unit/test_omni_model.py, tests/unit/test_backbone.py | green |
@@ -42,7 +42,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC34 | AC4.4 | unit | test_empty_sample_loss_is_finite | tests/unit/test_detect_3d.py | green |
 | TC35 | AC4.5 | unit | test_warp_aligns_static_object_under_ego_motion | tests/unit/test_temporal.py | planned |
 | TC36 | AC4.5 | unit | test_history_has_no_gradient_and_single_frame_works | tests/unit/test_temporal.py | planned |
-| TC37 | AC4.6 | integration | test_detector_50_steps_loss_decreases | tests/integration/test_detector_train.py | planned |
+| TC37 | AC4.6 | integration | test_detector_50_steps_loss_decreases | tests/integration/test_detector_train.py | green |
 | TC39 | AC5.1 | integration | test_validation_logs_map_nds_tp_errors | tests/integration/test_detector_train.py | planned |
 | TC40 | AC5.2 | unit | test_metrics_match_devkit_reference | tests/unit/test_nuscenes_metric.py | planned |
 | TC41 | AC5.1 | unit | test_metric_no_predictions_no_ground_truth_and_ranges | tests/unit/test_nuscenes_metric.py | planned |
