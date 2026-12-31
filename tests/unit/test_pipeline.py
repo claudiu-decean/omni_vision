@@ -270,6 +270,8 @@ def test_averaged_weights_need_ema_in_the_source() -> None:
         ("logger.name=foo", "logger 'foo'.*mlflow"),
         ("+trainer.limit_train_batches=0", "limit_train_batches"),
         ("+data.seed=3", r"data has unknown settings: seed"),
+        ("+data.split=val", r"data has unknown settings: split"),
+        ("data.num_val=0", r"data\.num_val is 0"),
         ("+data.foo=1", r"data has unknown settings: foo"),
         ("+teachers.dinov3.emb=3", r"teachers\.dinov3 has unknown settings: emb"),
         ("optim.lr=abc", "abc"),

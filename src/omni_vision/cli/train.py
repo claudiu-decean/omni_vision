@@ -10,6 +10,8 @@ with ``freeze=[encoders.image]``.
 from __future__ import annotations
 
 import copy
+import signal
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -17,6 +19,7 @@ from typing import Any
 import hydra
 import lightning as pl
 from hydra.core.hydra_config import HydraConfig
+from lightning.pytorch.utilities.exceptions import SIGTERMException
 from omegaconf import DictConfig, OmegaConf, open_dict
 
 from omni_vision.cache.reader import open_cache
@@ -82,7 +85,10 @@ def train(
 
 @hydra.main(config_path=str(CONFIG_DIR), config_name="config", version_base="1.3")
 def main(cfg: DictConfig) -> None:  # pragma: no cover - run in a subprocess by TC6
-    train(cfg, Path(HydraConfig.get().runtime.output_dir))
+    try:
+        train(cfg, Path(HydraConfig.get().runtime.output_dir))
+    except SIGTERMException:  # exits with 0 by itself, as if the training had finished
+        sys.exit(128 + signal.SIGTERM)
 
 
 if __name__ == "__main__":  # pragma: no cover

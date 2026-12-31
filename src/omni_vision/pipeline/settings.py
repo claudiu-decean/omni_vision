@@ -79,6 +79,8 @@ def _check_data(cfg: Mapping[str, Any]) -> None:
     OmniDataModule(data, seed=int(cfg["seed"])).loader([])  # type: ignore[arg-type]
     if "root" in data and not Path(data["root"]).is_dir():
         raise ConfigError(f"data.root is not a folder: {data['root']}")
+    if data.get("num_val") == 0 and cfg["trainer"].get("limit_val_batches") != 0:
+        raise ConfigError("data.num_val is 0, so the stage would have no best.ckpt")
     if data.get("val_split", "last") not in VAL_SPLITS:
         raise ConfigError(
             f"data.val_split is {data['val_split']!r}. Available: {', '.join(VAL_SPLITS)}"

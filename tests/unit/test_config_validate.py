@@ -1,9 +1,12 @@
 from pathlib import Path
 
 import pytest
+from hydra import initialize_config_dir
+from hydra.core.global_hydra import GlobalHydra
+from hydra.errors import HydraException
 from omegaconf import OmegaConf
 
-from omni_vision.config import active_teachers, find_config_dir, validate
+from omni_vision.config import CONFIG_DIR, active_teachers, compose, find_config_dir, validate
 from omni_vision.core.errors import ConfigError
 
 
@@ -40,3 +43,14 @@ def test_validate_accepts_config_without_tasks() -> None:
 def test_find_config_dir_missing_raises(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="config tree not found"):
         find_config_dir([tmp_path / "a", tmp_path / "b"])
+
+
+def test_compose_leaves_a_running_hydra_app_as_it_was() -> None:
+    with initialize_config_dir(config_dir=str(CONFIG_DIR), version_base="1.3"):
+        running = GlobalHydra.instance().hydra
+        assert running is not None
+        compose()
+        assert GlobalHydra.instance().hydra is running
+        with pytest.raises(HydraException):
+            compose(["no_such_setting=1"])
+        assert GlobalHydra.instance().hydra is running

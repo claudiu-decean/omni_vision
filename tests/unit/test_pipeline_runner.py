@@ -2,9 +2,10 @@
 
 import os
 import signal
-import subprocess
 import sys
+import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,7 +14,8 @@ from omegaconf import DictConfig, OmegaConf, open_dict
 
 from omni_vision.cli import pipeline as cli
 from omni_vision.config import compose
-from omni_vision.core.errors import StageFailedError
+from omni_vision.core.errors import ConfigError, StageFailedError
+from omni_vision.pipeline import runner as runner_module
 from omni_vision.pipeline.plan import Stage, load_plan
 from omni_vision.pipeline.runner import Runner, run_pipeline, run_stage, stage_command
 from tests.unit.test_pipeline import _cfg
@@ -22,19 +24,18 @@ from tests.unit.test_pipeline import _cfg
 class FakeRunner:
     """Records the commands; a stage "trains" by writing its checkpoints."""
 
-    def __init__(self, fail: str = "", write: bool = True) -> None:
+    def __init__(
+        self, fail: str = "", code: int = 3, write: tuple[str, ...] = ("best", "last")
+    ) -> None:
         self.commands: dict[str, list[str]] = {}
-        self.fail, self.write = fail, write
+        self.fail, self.code, self.write = fail, code, write
 
     def __call__(self, command: list[str], out_dir: Path) -> int:
         self.commands[out_dir.name] = command
-        if out_dir.name == self.fail:
-            return 3
-        if self.write:
-            (out_dir / "checkpoints").mkdir(parents=True)
-            for name in ("best", "last"):
-                (out_dir / "checkpoints" / f"{name}.ckpt").touch()
-        return 0
+        (out_dir / "checkpoints").mkdir(parents=True)
+        for name in self.write:
+            (out_dir / "checkpoints" / f"{name}.ckpt").touch()
+        return self.code if out_dir.name == self.fail else 0
 
 
 def test_stages_run_in_dependency_order_with_quoted_overrides(tmp_path: Path) -> None:  # TC2
@@ -63,12 +64,20 @@ def test_stages_run_in_dependency_order_with_quoted_overrides(tmp_path: Path) ->
 def test_the_chosen_checkpoint_is_handed_over(tmp_path: Path) -> None:
     runner = FakeRunner()
     run_pipeline(
-        load_plan(_cfg("stages.second.init.ckpt=last", "stages.second.init.weights=raw")),
+        load_plan(
+            _cfg(
+                "stages.second.init.ckpt=last",
+                "stages.second.init.weights=raw",
+                "stages.second.init.modules=[neck]",
+                "stages.second.overrides=[]",
+            )
+        ),
         tmp_path,
         runner,
     )
     assert any(a.endswith("backbone/checkpoints/last.ckpt'") for a in runner.commands["second"])
     assert "init.weights=raw" in runner.commands["second"]
+    assert "init.modules=['neck']" in runner.commands["second"]
 
 
 def test_existing_ckpt_skips_stage(tiny_ckpt: Path, tmp_path: Path) -> None:  # TC7
@@ -81,12 +90,41 @@ def test_existing_ckpt_skips_stage(tiny_ckpt: Path, tmp_path: Path) -> None:  # 
 
 
 def test_failed_stage_stops_pipeline_and_is_named(tmp_path: Path) -> None:  # TC10
-    runner = FakeRunner(fail="backbone")
-    with pytest.raises(StageFailedError, match=r"stage 'backbone' failed with exit code 3"):
+    for code in (3, -9):  # -9: killed, for example because the memory was full
+        runner = FakeRunner(fail="backbone", code=code)
+        with pytest.raises(
+            StageFailedError, match=f"stage 'backbone' failed with exit code {code}"
+        ):
+            run_pipeline(load_plan(_cfg()), tmp_path / str(code), runner)
+        assert list(runner.commands) == ["backbone"]
+    for missing, written in (("best", "last"), ("last", "best")):
+        with pytest.raises(StageFailedError, match=rf"'backbone' .*{missing}\.ckpt"):
+            run_pipeline(load_plan(_cfg()), tmp_path / missing, FakeRunner(write=(written,)))
+
+
+def test_a_folder_with_checkpoints_is_not_trained_in_again(tmp_path: Path, tiny_ckpt: Path) -> None:
+    # Lightning would write best-v1.ckpt, and the next stage would start from the old best.ckpt.
+    old = tmp_path / "second/checkpoints/best.ckpt"
+    old.parent.mkdir(parents=True)
+    old.touch()
+    runner = FakeRunner()
+    with pytest.raises(ConfigError, match=r"'second' already has checkpoints.*hydra\.run\.dir"):
         run_pipeline(load_plan(_cfg()), tmp_path, runner)
-    assert list(runner.commands) == ["backbone"]
-    with pytest.raises(StageFailedError, match=r"'backbone' .*best\.ckpt"):
-        run_pipeline(load_plan(_cfg()), tmp_path, FakeRunner(write=False))
+    assert not runner.commands  # found before the first stage trains
+    old.unlink()
+    (tmp_path / "backbone/checkpoints").mkdir(parents=True)
+    (tmp_path / "backbone/checkpoints/best.ckpt").touch()
+    old.parent.rmdir()
+    run_pipeline(load_plan(_cfg(f"stages.backbone.ckpt='{tiny_ckpt}'")), tmp_path, runner)
+    assert list(runner.commands) == ["second"]  # a stage that is not trained may have some
+
+
+def test_overrides_are_not_logged(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger="omni_vision.pipeline")
+    stage = replace(load_plan(_cfg())[0], overrides=("+logger.api_key=abc123",))
+    run_pipeline([stage], tmp_path, FakeRunner())
+    assert "stage 'backbone' (1/1) starts" in caplog.text
+    assert "abc123" not in caplog.text
 
 
 def test_run_stage_returns_the_exit_code_and_needs_no_shell(tmp_path: Path) -> None:
@@ -97,35 +135,110 @@ def test_run_stage_returns_the_exit_code_and_needs_no_shell(tmp_path: Path) -> N
     assert run_stage([sys.executable, "-c", code], tmp_path, env={"CODE": "7"}) == 7
 
 
+STAGE = """
+import os, pathlib, signal, sys, time
+folder, handled, *ignored = sys.argv[1:]
+
+def finish(*_):
+    time.sleep(0.5)  # such as saving a checkpoint
+    (pathlib.Path(folder) / "finished").touch()
+    sys.exit(0)
+
+for name in ignored:
+    signal.signal(getattr(signal, name), signal.SIG_IGN)
+if handled != "none":
+    signal.signal(getattr(signal, handled), finish)
+if os.fork() == 0:  # like the process of a second GPU, and it never stops by itself
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    (pathlib.Path(folder) / "child.tmp").write_text(str(os.getpid()))
+    os.rename(pathlib.Path(folder) / "child.tmp", pathlib.Path(folder) / "child")
+time.sleep(60)
+"""
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 @pytest.mark.parametrize(
-    ("setup", "stopped_by"),
+    ("wait", "arguments", "finishes"),
     [
-        ("", signal.SIGTERM),  # not killed: it could clean up
-        ("signal.signal(signal.SIGTERM, signal.SIG_IGN)", signal.SIGKILL),
+        (20, ["SIGINT"], True),
+        (1, ["SIGTERM", "SIGINT"], True),
+        (0.2, ["none", "SIGINT", "SIGTERM"], False),
     ],
 )
-def test_ctrl_c_stops_the_stage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setup: str, stopped_by: signal.Signals
+def test_stopping_ends_every_process_of_the_stage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    wait: float,
+    arguments: list[str],
+    finishes: bool,
 ) -> None:
-    started: list[subprocess.Popen[bytes]] = []
-    ready = tmp_path / "ready"
+    monkeypatch.setattr(runner_module, "STOP_SECONDS", wait)
+    child = tmp_path / "child"
 
-    class Interrupted(subprocess.Popen):  # type: ignore[type-arg]
-        def wait(self, timeout: float | None = None) -> int:
-            if not started:
-                started.append(self)
-                end = time.monotonic() + 30
-                while not ready.exists() and time.monotonic() < end:
-                    time.sleep(0.01)
-                raise KeyboardInterrupt
-            return super().wait(0.2 if timeout else None)
+    def interrupt() -> None:
+        end = time.monotonic() + 30
+        while not child.exists() and time.monotonic() < end:
+            time.sleep(0.01)
+        os.kill(os.getpid(), signal.SIGINT)
 
-    monkeypatch.setattr(subprocess, "Popen", Interrupted)
-    code = f"import pathlib, signal, sys, time\n{setup}\n"
-    code += "pathlib.Path(sys.argv[1]).touch()\ntime.sleep(20)"
+    thread = threading.Thread(target=interrupt)
+    thread.start()
     with pytest.raises(KeyboardInterrupt):
-        run_stage([sys.executable, "-c", code, str(ready)], tmp_path)
-    assert started[0].returncode == -stopped_by
+        run_stage([sys.executable, "-c", STAGE, str(tmp_path), *arguments], tmp_path)
+    thread.join()
+    assert (tmp_path / "finished").exists() == finishes  # it gets time to save its work
+    pid, end = int(child.read_text()), time.monotonic() + 10
+    while _alive(pid) and time.monotonic() < end:
+        time.sleep(0.01)
+    assert not _alive(pid)
+
+
+def test_a_failed_stage_leaves_no_process_behind(tmp_path: Path) -> None:
+    code = "import os, sys, time\nif os.fork() == 0:\n    time.sleep(60)\n"
+    code += "open(sys.argv[1], 'w').write(str(os.getpgrp()))\nos._exit(3)"
+    assert run_stage([sys.executable, "-c", code, str(tmp_path / "group")], tmp_path) == 3
+    group, end = int((tmp_path / "group").read_text()), time.monotonic() + 10
+    while time.monotonic() < end:
+        try:
+            os.killpg(group, 0)
+        except (ProcessLookupError, PermissionError):
+            return
+        time.sleep(0.01)
+    pytest.fail("the child of the failed stage is still running")
+
+
+@pytest.mark.parametrize("number", cli.STOP_SIGNALS)
+def test_only_the_first_stop_signal_counts(number: signal.Signals) -> None:
+    before = {n: signal.getsignal(n) for n in cli.STOP_SIGNALS}
+    try:
+        cli.handle_stop_signals()
+        with pytest.raises(SystemExit) as stopped:
+            signal.raise_signal(number)
+        assert stopped.value.code == 128 + number
+        for again in cli.STOP_SIGNALS:  # must not interrupt the cleanup
+            signal.raise_signal(again)
+    finally:
+        for n, handler in before.items():
+            signal.signal(n, handler)
+
+
+def test_nohup_is_respected() -> None:
+    before = {n: signal.getsignal(n) for n in cli.STOP_SIGNALS}
+    try:
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        cli.handle_stop_signals()
+        assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+    finally:
+        for n, handler in before.items():
+            signal.signal(n, handler)
 
 
 def test_stages_get_the_environment_from_before_the_check(
@@ -145,11 +258,8 @@ def test_stages_get_the_environment_from_before_the_check(
     monkeypatch.setattr(cli, "HydraConfig", SimpleNamespace(get=lambda: hydra_cfg))
     monkeypatch.setattr(cli, "load_plan", changes_environment)
     monkeypatch.setattr(cli, "run_pipeline", runs_a_stage)
-    before = signal.getsignal(signal.SIGTERM)
-    try:
-        cli.main(OmegaConf.create())
-    finally:
-        signal.signal(signal.SIGTERM, before)
+    monkeypatch.setattr(cli, "handle_stop_signals", lambda: None)
+    cli.main(OmegaConf.create())
     assert os.environ["SET_BY_CHECK"] == "1"
 
 

@@ -24,19 +24,35 @@ from omni_vision.pipeline.runner import run_pipeline, run_stage
 
 log = logging.getLogger("omni_vision.pipeline")
 
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)  # Ctrl-C, kill, closed terminal
+
+
+def handle_stop_signals() -> None:
+    """Exit on the first stop signal, which also stops the stage that is training.
+
+    Later ones are ignored, so that they cannot interrupt stopping the stage; that takes
+    a limited time.
+    """
+
+    def stop(number: int, _: object) -> None:
+        for each in STOP_SIGNALS:
+            signal.signal(each, signal.SIG_IGN)
+        sys.exit(128 + number)
+
+    for number in STOP_SIGNALS:
+        if signal.getsignal(number) != signal.SIG_IGN:  # such as SIGHUP under nohup
+            signal.signal(number, stop)
+
 
 @hydra.main(config_path=str(CONFIG_DIR), config_name="pipeline", version_base="1.3")
 def main(cfg: DictConfig) -> None:
     out_dir = Path(HydraConfig.get().runtime.output_dir)
-    # Without this, `kill` would end the pipeline but not the stage that is training.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
+    handle_stop_signals()
     env = dict(os.environ)  # checking the plan builds trainers, which can change it
     try:
         stages = load_plan(cfg)
         for name, ckpt in run_pipeline(stages, out_dir, partial(run_stage, env=env)).items():
             log.info("%s: %s", name, ckpt)
-    except KeyboardInterrupt:
-        sys.exit(128 + signal.SIGINT)
     except OmniVisionError as err:
         log.error("%s", err)
         sys.exit(1)

@@ -2,11 +2,13 @@
 
 import contextlib
 import os
+import re
+import shutil
 import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -62,32 +64,64 @@ def test_pipeline_exits_with_an_error_before_or_after_a_stage(tmp_path: Path) ->
     assert not (tmp_path / "stage" / "second").exists()
 
 
-@pytest.mark.integration
-@pytest.mark.parametrize(("number", "code"), [(signal.SIGINT, 130), (signal.SIGTERM, 143)])
-def test_stopping_the_pipeline_leaves_no_training_behind(
-    tmp_path: Path, number: signal.Signals, code: int
-) -> None:
-    long = "stages.backbone.overrides=['trainer.max_epochs=100000']"
+def _training(folder: Path) -> list[int]:
+    """Training processes that write to ``folder``."""
+    pgrep = shutil.which("pgrep")
+    assert pgrep
+    found = subprocess.run(  # noqa: S603 - fixed argv
+        [pgrep, "-f", f"cli.train.*{re.escape(str(folder))}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return [int(pid) for pid in found.stdout.split()]
+
+
+@contextlib.contextmanager
+def _long_run(tmp_path: Path, *overrides: str) -> Iterator[subprocess.Popen[bytes]]:
+    """A pipeline that is training its first stage and would not end by itself."""
+    settings = ",".join(f"'{o}'" for o in ("trainer.max_epochs=100000", *overrides))
+    long = f"stages.backbone.overrides=[{settings}]"
     with (tmp_path / "log").open("w") as log:
         process = subprocess.Popen(  # noqa: S603 - fixed argv, our own module
-            [*COMMAND, f"hydra.run.dir='{tmp_path / 'run'}'", long],
-            stdout=log,
-            stderr=log,
-            start_new_session=True,
+            [*COMMAND, f"hydra.run.dir='{tmp_path / 'run'}'", long], stdout=log, stderr=log
         )
         try:
-            started = tmp_path / "run/backbone/checkpoints/last.ckpt"
-            _wait_until(started.exists)
-            if number == signal.SIGINT:  # a terminal sends Ctrl-C to the stage too
-                os.killpg(process.pid, number)
-            else:
-                process.send_signal(number)
-            assert process.wait(timeout=25) == code
-            with pytest.raises(ProcessLookupError):  # nothing is left in the process group
-                os.killpg(process.pid, 0)
+            saved = tmp_path / "run/backbone/checkpoints/last.ckpt"
+            _wait_until(lambda: saved.exists() or process.poll() is not None)
+            assert process.poll() is None, (tmp_path / "log").read_text()
+            yield process
         finally:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-    text = (tmp_path / "log").read_text()
-    assert "stopped during stage 'backbone'" in text
+            process.kill()
+            process.wait()
+            for pid in _training(tmp_path):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("number", "devices"),
+    [(signal.SIGINT, 1), (signal.SIGTERM, 1), (signal.SIGHUP, 1), (signal.SIGTERM, 2)],
+)
+def test_stopping_the_pipeline_leaves_no_training_behind(
+    tmp_path: Path, number: signal.Signals, devices: int
+) -> None:
+    ddp = ["trainer.devices=2", "trainer.strategy=ddp"] if devices == 2 else []
+    with _long_run(tmp_path, *ddp) as process:
+        assert len(_training(tmp_path)) == devices
+        process.send_signal(number)
+        assert process.wait(timeout=25) == 128 + number
+        _wait_until(lambda: not _training(tmp_path), seconds=5)
+    assert "stopped during stage 'backbone'" in (tmp_path / "log").read_text()
+    assert not (tmp_path / "run" / "second").exists()
+
+
+@pytest.mark.integration
+def test_a_stage_that_is_stopped_does_not_count_as_finished(tmp_path: Path) -> None:
+    with _long_run(tmp_path) as process:
+        (stage,) = _training(tmp_path)
+        os.kill(stage, signal.SIGTERM)
+        assert process.wait(timeout=25) == 1
+    assert "stage 'backbone' failed with exit code 143" in (tmp_path / "log").read_text()
     assert not (tmp_path / "run" / "second").exists()
