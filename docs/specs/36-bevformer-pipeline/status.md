@@ -31,6 +31,7 @@
 | 2026-12-31 | PR review #60 | approved | Two rounds by a separate reviewer agent. It found that resuming could go back many epochs and that a refused start replaced the saved settings, both fixed before the merge; the two small follow-ups are in the first T5 PR |
 | 2026-12-31 | PR review #62 | approved | Two rounds by a separate reviewer agent. The geometry was right in every case it tried; it found that numeric secrets under some names were no longer masked, fixed before the merge |
 | 2026-12-31 | Build T5.3 (#41) | green | `ipm` with the calibration of a real mini sample at 448x800: CPU and MPS differ by at most 4e-6, 0.06 s per training step; 85% of the points are seen by one camera, 13% by two or more, 2% by none |
+| 2026-12-31 | PR review #63 | approved | One round by a separate reviewer agent, which matched the lookup against its own implementation. Its findings on the contract suite are fixed in the T5.4 PR |
 
 ## Decisions
 - 2026-12-31: While building the detector, stages start from the existing SigLIP2 checkpoint (requested by @claudiu-decean). It was trained with `val_split=last`, so the detector uses that split too, and its scores are not comparable with the official one. The full pipeline (T11) distills from DINOv3 and SigLIP2 on the official split.
