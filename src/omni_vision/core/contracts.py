@@ -69,11 +69,12 @@ MULTILEVEL_NECK: Contract = {
 BEV_ENCODER: Contract = {
     "out_channels": _SIZE,
     "bev_size": Attribute(
-        "(rows, columns)",
+        "a list or tuple of two positive ints (rows, columns)",
         lambda v: isinstance(v, list | tuple) and len(v) == 2 and all(map(_is_size, v)),
     ),
     "pc_range": Attribute(
-        "(x0, y0, z0, x1, y1, z1), finite, with each start below its end", _is_range
+        "a list or tuple (x0, y0, z0, x1, y1, z1) of finite numbers, each start below its end",
+        _is_range,
     ),
 }
 _METHOD = Attribute("a method", callable)

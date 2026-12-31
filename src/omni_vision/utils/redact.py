@@ -11,7 +11,7 @@ _SENSITIVE = r"token|key|secret|passw|pwd|credential|auth(?!or)"
 _SECRET_KEY = re.compile(_SENSITIVE, re.IGNORECASE)
 # A number under another sensitive name is a setting, such as num_tokens or key_dim.
 _SECRET_NUMBER = re.compile(
-    r"(token|key)$|(api|access|private)_?(key|token)|token_?(id|value)"
+    r"(token|key)$|(api|access|private)_?(key|token)"
     r"|secret|passw|pwd|credential|auth(?!or)",
     re.IGNORECASE,
 )

@@ -374,6 +374,11 @@ def test_bev_encoder_base_names_a_bad_setting(setting: str, value: Any) -> None:
     assert BevEncoder(**good).bev_size == (4, 6)
 
 
+def test_whole_numbers_in_the_bev_range_become_floats() -> None:
+    encoder = BevEncoder(out_channels=8, bev_size=[4, 6], pc_range=[-50, -50, -3, 50, 50, 5])
+    assert torch.tensor(encoder.pc_range).dtype == torch.float32
+
+
 def test_bev_encoder_contract_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:  # TC16
     class NoSize(nn.Module):
         out_channels, pc_range = 8, PC_RANGE

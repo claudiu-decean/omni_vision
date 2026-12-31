@@ -25,7 +25,7 @@ class BevEncoder(nn.Module):
         self.bev_size, self.pc_range = bev_size, pc_range
         # Before a subclass uses them.
         check_contract(self, BEV_ENCODER, path="model.bev_encoder", name=type(self).__name__)
-        self.bev_size, self.pc_range = tuple(bev_size), tuple(pc_range)
+        self.bev_size, self.pc_range = tuple(bev_size), tuple(map(float, pc_range))
 
     def forward(self, levels: list[Tensor], views: ViewGeometry) -> Tensor:
         """``levels`` are ``[B*N, C, h, w]``; returns ``[B, out_channels, Hb, Wb]``.
