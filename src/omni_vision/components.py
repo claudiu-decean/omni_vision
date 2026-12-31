@@ -20,6 +20,7 @@ from omni_vision.data.synthetic import SyntheticDataset
 from omni_vision.data.synthetic_multiview import SyntheticMultiviewDataset
 from omni_vision.data.waymo import WaymoDataset
 from omni_vision.losses.weighting import FixedWeighting, UncertaintyWeighting
+from omni_vision.models.bev.ipm import IpmEncoder
 from omni_vision.models.encoders import DummyLidarEncoder, TimmImageEncoder
 from omni_vision.models.fusion import SumFusion
 from omni_vision.models.neck import FpnLiteNeck, FpnNeck
@@ -42,6 +43,7 @@ BUILTINS: tuple[type, ...] = (
     SumFusion,
     FpnLiteNeck,
     FpnNeck,
+    IpmEncoder,
     DistillFeatureTask,
     TinyViTTeacher,
     DINOv3Teacher,
