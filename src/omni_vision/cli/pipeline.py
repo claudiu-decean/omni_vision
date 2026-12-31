@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import signal
 import sys
 from functools import partial
 from pathlib import Path
@@ -27,11 +28,15 @@ log = logging.getLogger("omni_vision.pipeline")
 @hydra.main(config_path=str(CONFIG_DIR), config_name="pipeline", version_base="1.3")
 def main(cfg: DictConfig) -> None:
     out_dir = Path(HydraConfig.get().runtime.output_dir)
+    # Without this, `kill` would end the pipeline but not the stage that is training.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(128 + signal.SIGTERM))
     env = dict(os.environ)  # checking the plan builds trainers, which can change it
     try:
         stages = load_plan(cfg)
         for name, ckpt in run_pipeline(stages, out_dir, partial(run_stage, env=env)).items():
             log.info("%s: %s", name, ckpt)
+    except KeyboardInterrupt:
+        sys.exit(128 + signal.SIGINT)
     except OmniVisionError as err:
         log.error("%s", err)
         sys.exit(1)

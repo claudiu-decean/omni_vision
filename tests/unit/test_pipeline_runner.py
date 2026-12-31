@@ -1,17 +1,21 @@
 """Running a pipeline: stage order, checkpoint hand-over and failures."""
 
+import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from omegaconf import OmegaConf, open_dict
+from omegaconf import DictConfig, OmegaConf, open_dict
 
+from omni_vision.cli import pipeline as cli
 from omni_vision.config import compose
 from omni_vision.core.errors import StageFailedError
-from omni_vision.pipeline.plan import load_plan
-from omni_vision.pipeline.runner import run_pipeline, run_stage, stage_command
+from omni_vision.pipeline.plan import Stage, load_plan
+from omni_vision.pipeline.runner import Runner, run_pipeline, run_stage, stage_command
 from tests.unit.test_pipeline import _cfg
 
 
@@ -93,20 +97,60 @@ def test_run_stage_returns_the_exit_code_and_needs_no_shell(tmp_path: Path) -> N
     assert run_stage([sys.executable, "-c", code], tmp_path, env={"CODE": "7"}) == 7
 
 
-def test_ctrl_c_stops_the_stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("setup", "stopped_by"),
+    [
+        ("", signal.SIGTERM),  # not killed: it could clean up
+        ("signal.signal(signal.SIGTERM, signal.SIG_IGN)", signal.SIGKILL),
+    ],
+)
+def test_ctrl_c_stops_the_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, setup: str, stopped_by: signal.Signals
+) -> None:
     started: list[subprocess.Popen[bytes]] = []
+    ready = tmp_path / "ready"
 
     class Interrupted(subprocess.Popen):  # type: ignore[type-arg]
         def wait(self, timeout: float | None = None) -> int:
             if not started:
                 started.append(self)
+                end = time.monotonic() + 30
+                while not ready.exists() and time.monotonic() < end:
+                    time.sleep(0.01)
                 raise KeyboardInterrupt
             return super().wait(0.2 if timeout else None)
 
     monkeypatch.setattr(subprocess, "Popen", Interrupted)
+    code = f"import pathlib, signal, sys, time\n{setup}\n"
+    code += "pathlib.Path(sys.argv[1]).touch()\ntime.sleep(20)"
     with pytest.raises(KeyboardInterrupt):
-        run_stage([sys.executable, "-c", "import time; time.sleep(60)"], tmp_path)
-    assert started[0].returncode == -signal.SIGTERM  # not killed: it could clean up
+        run_stage([sys.executable, "-c", code, str(ready)], tmp_path)
+    assert started[0].returncode == -stopped_by
+
+
+def test_stages_get_the_environment_from_before_the_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def changes_environment(cfg: DictConfig) -> list[Stage]:
+        monkeypatch.setenv("SET_BY_CHECK", "1")
+        return []
+
+    def runs_a_stage(stages: list[Stage], out_dir: Path, runner: Runner) -> dict[str, Path]:
+        code = "import os, sys; sys.exit('SET_BY_CHECK' in os.environ)"
+        assert runner([sys.executable, "-c", code], out_dir) == 0
+        return {}
+
+    monkeypatch.delenv("SET_BY_CHECK", raising=False)
+    hydra_cfg = SimpleNamespace(runtime=SimpleNamespace(output_dir=str(tmp_path)))
+    monkeypatch.setattr(cli, "HydraConfig", SimpleNamespace(get=lambda: hydra_cfg))
+    monkeypatch.setattr(cli, "load_plan", changes_environment)
+    monkeypatch.setattr(cli, "run_pipeline", runs_a_stage)
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        cli.main(OmegaConf.create())
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert os.environ["SET_BY_CHECK"] == "1"
 
 
 def test_command_values_survive_hydra(tmp_path: Path) -> None:

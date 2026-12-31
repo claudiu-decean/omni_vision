@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from pathlib import Path
 
 from omni_vision.core.errors import StageFailedError
@@ -50,7 +51,7 @@ def stage_command(stage: Stage, out_dir: Path, init_ckpt: Path | None) -> list[s
 
 
 def run_stage(command: list[str], out_dir: Path, env: Mapping[str, str] | None = None) -> int:
-    """Run ``command`` and return its exit code. After Ctrl-C no process is left behind.
+    """Run ``command`` and return its exit code. No process is left behind if this one is stopped.
 
     ``env`` is the environment of the stage (default: that of this process).
     """
@@ -58,17 +59,18 @@ def run_stage(command: list[str], out_dir: Path, env: Mapping[str, str] | None =
     process = subprocess.Popen(command, env=env)  # noqa: S603 - our own module, without a shell
     try:
         return process.wait()
-    except BaseException:
-        try:  # the terminal sent Ctrl-C to the stage too, so it may be saving its checkpoint
+    except KeyboardInterrupt:  # the terminal sent Ctrl-C to the stage too, so let it finish
+        with suppress(subprocess.TimeoutExpired):
             process.wait(timeout=STOP_SECONDS)
-        except subprocess.TimeoutExpired:
+        raise
+    finally:
+        if process.poll() is None:
             process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
+            with suppress(subprocess.TimeoutExpired):
+                process.wait(timeout=STOP_SECONDS)
+            if process.poll() is None:
                 process.kill()
                 process.wait()
-        raise
 
 
 def checkpoint_path(out_dir: Path, stage: Stage, which: str = "best") -> Path:
@@ -81,7 +83,7 @@ def run_pipeline(
     """Run ``stages`` in order; returns the best checkpoint of each."""
     by_name = {s.name: s for s in stages}
     for number, stage in enumerate(stages, 1):
-        title = f"stage {number}/{len(stages)} '{stage.name}'"
+        title = f"stage '{stage.name}' ({number}/{len(stages)})"
         if stage.ckpt:
             log.info("%s is skipped: it uses %s", title, stage.ckpt)
             continue
@@ -91,7 +93,11 @@ def run_pipeline(
         command = stage_command(stage, out_dir / stage.name, source)
         log.info("%s starts: %s", title, shlex.join(command))
         start = time.monotonic()
-        code = runner(command, out_dir / stage.name)
+        try:
+            code = runner(command, out_dir / stage.name)
+        except (KeyboardInterrupt, SystemExit):
+            log.error("stopped during %s; its checkpoints are in %s", title, out_dir / stage.name)
+            raise
         if code != 0:
             raise StageFailedError(
                 f"stage '{stage.name}' failed with exit code {code}; later stages were not started"
