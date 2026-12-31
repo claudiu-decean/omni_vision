@@ -44,6 +44,9 @@ def sample_level(level: Tensor, stride: int, pixels: Tensor, seen: Tensor) -> Te
     covered = stride * torch.tensor([w, h], device=pixels.device)  # can exceed the image
     with torch.autocast(pixels.device.type, enabled=False):
         grid = (pixels.float() + 0.5) / covered * 2 - 1
+        # Up to the outer cell centers: beyond them, grid_sample blends the map with zeros.
+        edge = 1 - 1 / torch.tensor([w, h], device=pixels.device)
+        grid = grid.clamp(-edge, edge)
         grid = torch.where(seen.unsqueeze(-1), grid, OUTSIDE)
         out: Tensor = nnf.grid_sample(
             level.float(), grid.flatten(0, 1).unsqueeze(2), align_corners=False
