@@ -48,7 +48,7 @@ Depends on T3. Uses two tiny distillation stages, so it does not wait for the de
 ### T4.1 Config and checks before training
 Tests: TC11, TC12, TC13. Files: `pipeline/plan.py`, `configs/pipeline.yaml`.
 ### T4.1b More checks before training
-From the review of #56. Build the loss weighting, callbacks, optimizer and `Trainer`, and look up teacher names, the teacher cache, `data.root` and `image_size`, because mistakes there still surface only when their stage starts. Save the data settings of all earlier runs in each checkpoint, so that the split check also covers how a reused checkpoint was made.
+From the review of #56: `pipeline/settings.py` tries the optimizer, loss weighting, callbacks, trainer, teacher names, cache and data settings of every stage. Checkpoints record the data of the runs they started from (`data_history`), for the split check. Not checked: whether a task logs the metric in `trainer.monitor` (T7.3), and whether a data folder is complete.
 ### T4.2 Runner
 Subprocess per stage; checkpoint hand-over; failure handling. Tests: TC2, TC7, TC10, TC49. Files: `pipeline/runner.py`, `cli/pipeline.py`.
 ### T4.3 State and resume

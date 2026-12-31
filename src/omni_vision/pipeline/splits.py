@@ -13,7 +13,10 @@ from omni_vision.data.nuscenes import official_scenes
 
 
 def leaks(source: Mapping[str, Any], target: Mapping[str, Any]) -> list[str]:
-    """What ``source`` trains on and ``target`` validates on; both are training configs."""
+    """What ``source`` trains on and ``target`` validates on; both are training configs.
+
+    An image folder inside another one is not recognized as the same data.
+    """
     theirs, mine = _settings(source), _settings(target)
     if "val_split" in theirs and "val_split" in mine:
         return _nuscenes(theirs, mine)

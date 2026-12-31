@@ -11,7 +11,7 @@ from omni_vision.cli.train import train
 from omni_vision.config import compose, validate
 from omni_vision.core.errors import ConfigError
 from omni_vision.models.omni import OmniModel
-from omni_vision.training.checkpoint import init_modules
+from omni_vision.training.checkpoint import data_history, init_modules
 from omni_vision.training.module import OmniLightningModule
 
 ENCODER = "encoders.image."
@@ -239,3 +239,27 @@ def test_a_config_from_before_init_still_trains(tiny_overrides: list[str], tmp_p
             cfg.update(init)
         _, trainer = train(cfg, tmp_path / str(i))
         assert trainer.global_step == 1
+
+
+@pytest.mark.filterwarnings("ignore:The dirpath has changed:UserWarning")
+def test_checkpoints_remember_the_data_of_earlier_runs(
+    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path
+) -> None:
+    def saved(name: str, *extra: str) -> Path:
+        steps = ["+trainer.limit_val_batches=0", *extra]
+        _, trainer = train(compose([*tiny_overrides, *steps]), tmp_path / name)
+        path = tmp_path / f"{name}.ckpt"
+        trainer.save_checkpoint(path)
+        return path
+
+    def counts(path: Path) -> list[int]:
+        history = data_history(torch.load(path, map_location="cpu", weights_only=True))
+        assert all(h["seed"] == 42 for h in history)
+        return [h["data"]["num_train"] for h in history]
+
+    assert counts(tiny_ckpt) == [16]
+    second = saved("second", f"init.ckpt='{tiny_ckpt}'", "data.num_train=8", "+trainer.max_steps=1")
+    third = saved("third", f"init.ckpt='{second}'", "data.num_train=12", "+trainer.max_steps=1")
+    assert counts(third) == [16, 8, 12]
+    resumed = saved("on", f"ckpt_path='{third}'", "data.num_train=12", "+trainer.max_steps=2")
+    assert counts(resumed) == [16, 8, 12]

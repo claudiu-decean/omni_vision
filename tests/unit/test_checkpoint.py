@@ -7,7 +7,7 @@ import torch
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError
 from omni_vision.training import module as module_mod
-from omni_vision.training.checkpoint import load_student
+from omni_vision.training.checkpoint import build_student, load_student
 
 
 def test_ckpt_loads_with_weights_only(tiny_ckpt: Path) -> None:  # TC41
@@ -37,6 +37,13 @@ def test_load_student_builds_no_teacher_and_downloads_nothing(  # TC62
         torch.testing.assert_close(v, ckpt["state_dict"][f"model.{k}"])
     out = student.model({"image": torch.rand(1, 3, 64, 128)})
     assert set(out) == {"distill_dinov3", "distill_siglip2"}
+
+
+def test_build_student_leaves_the_config_alone(tiny_ckpt: Path) -> None:
+    cfg = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)["hyper_parameters"]
+    cfg["model"]["encoders"]["image"]["pretrained"] = True
+    build_student(cfg, {"dinov3": 32, "siglip2": 32})
+    assert cfg["model"]["encoders"]["image"]["pretrained"] is True
 
 
 def test_load_student_rejects_other_files(tmp_path: Path) -> None:

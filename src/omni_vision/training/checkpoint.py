@@ -18,6 +18,7 @@ from omni_vision.models.select import select_modules
 MODEL_PREFIX = "model."
 TEACHER_DIMS = "teacher_dims"
 EMA_WEIGHTS = "ema"
+DATA_HISTORY = "data_history"
 
 Weights = Literal["auto", "ema", "raw"]
 
@@ -59,6 +60,12 @@ def student_weights(
     return {k.removeprefix(MODEL_PREFIX): v for k, v in state.items() if k.startswith(MODEL_PREFIX)}
 
 
+def data_history(ckpt: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The ``data`` settings and ``seed`` of all runs that led to a checkpoint, oldest first."""
+    cfg = ckpt["hyper_parameters"]
+    return [*ckpt.get(DATA_HISTORY, []), {"seed": cfg["seed"], "data": cfg["data"]}]
+
+
 def weight_differences(target: Mapping[str, Tensor], source: Mapping[str, Tensor]) -> list[str]:
     return [
         *(f"missing in the checkpoint: {k}" for k in target if k not in source),
@@ -74,13 +81,15 @@ def weight_differences(target: Mapping[str, Tensor], source: Mapping[str, Tensor
 
 def init_modules(
     model: OmniModel, path: str | Path, names: Sequence[str], weights: Weights = "auto"
-) -> None:
+) -> list[dict[str, Any]]:
     """Copy the weights of the modules at ``names`` from a checkpoint into ``model``.
 
     Each module must match exactly. All are compared first, so an error leaves ``model`` as it was.
+    Returns the data that the weights were trained on (see ``data_history``).
     """
     modules = select_modules(model, names, key="init.modules")
-    state = student_weights(read_checkpoint(path), path, weights)
+    ckpt = read_checkpoint(path)
+    state = student_weights(ckpt, path, weights)
     parts: dict[str, dict[str, Tensor]] = {}
     for name, module in modules.items():
         prefix = f"{name}."
@@ -94,6 +103,7 @@ def init_modules(
         parts[name] = part
     for name, module in modules.items():
         module.load_state_dict(parts[name])
+    return data_history(ckpt)
 
 
 def build_student(cfg: Mapping[str, Any], teacher_dims: Mapping[str, int]) -> OmniModel:
