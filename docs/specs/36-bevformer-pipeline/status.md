@@ -1,7 +1,7 @@
 # Status: 36 Staged pipeline with BEVFormer v2
 
 - **Track:** Full (epic + sub-issues)
-- **Current phase:** Build T1
+- **Current phase:** Build T6
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/36
@@ -36,6 +36,8 @@
 | 2026-12-31 | Build T5.5 (#41) | green | `bevformer_v2` with the calibration of a real mini sample at 448x800, 50x50 cells and 3 layers: CPU and MPS differ by at most 4e-6, 0.10 s per training step; a camera sees 15-25% of the cells. After 640 steps on synthetic scenes with a one-layer head, `ipm` finds 97% and `bevformer_v2` 96% of the boxes of unseen samples to within 1.5 cells (16-19% with a mirrored or transposed map) |
 | 2026-12-31 | PR review #65 | approved | One round by a separate reviewer agent on the final commit, which matched the encoder against its own implementation in both camera embedding modes. The missing tests it named are in the first T6 PR. Repeated with the camera embedding on, `bevformer_v2` still finds 96% of the synthetic boxes |
 | 2026-12-31 | PR review #66 | approved | One round by a separate reviewer agent, which matched the matcher and head against the published formulas and trained them on toy scenes. The missing tests it named are in the T6.3 PR |
+| 2027-01-01 | PR review #67 | approved | One round by a separate reviewer agent. The loss equals its own implementation, and two processes give the gradients of one. The missing tests it named are in the T6.4 PR; checking a detector stage before training is T6.5 |
+| 2027-01-01 | Build T6.4 (#42) | green | First detector. A small `bevformer_v2` trained for 2560 steps on 512 synthetic samples (7 min on MPS) finds 85% of the boxes of unseen samples within 2 m and with the right class, at 91% precision (score above 0.3); other samples' predictions would find 3%. `experiment=bevformer_v2` runs on nuScenes-mini from the SigLIP2-distilled backbone: 60 fine-tuning steps on MPS took 2.2 s each, about 5 h for 24 epochs |
 
 ## Decisions
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.

@@ -1,0 +1,24 @@
+# @package _global_
+# 3D detection from six cameras on nuScenes-mini at 800x448, without distillation.
+# Start from a distilled backbone with init.ckpt=<path>; freeze=[encoders.image] keeps it fixed.
+defaults:
+  - /tasks@tasks.detect_3d: detect_3d
+  - override /tasks@tasks.distill_dinov3: null
+  - override /tasks@tasks.distill_siglip2: null
+  - override /teachers@teachers.dinov3: null
+  - override /teachers@teachers.siglip2: null
+  - override /model: bevformer_v2_small
+  - override /data: nuscenes_multiview
+  - override /trainer: auto
+
+run_name: bevformer_v2
+pca_images: 0  # nothing is distilled
+data:
+  history: []  # the model does not use earlier frames yet
+optim:  # as in BEVFormer
+  lr: 2.0e-4
+  backbone_lr: 2.0e-5
+  weight_decay: 0.01
+trainer:
+  max_epochs: 24
+  gradient_clip_val: 35.0

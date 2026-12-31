@@ -88,6 +88,15 @@ def test_the_loss_is_summed_over_the_layers_and_divided_by_the_boxes() -> None:
     assert mixed["cls"] > one["cls"]
 
 
+def test_every_layer_is_matched_on_its_own() -> None:
+    task = _task()
+    near, far = [_box(1.0), _box(9.0)], [_box(9.0), _box(1.0)]
+    a, b = (_out([[0.0] * 3] * 2, boxes) for boxes in (near, far))
+    target = task.targets(_batch([(0, _box(0.0))]), {})
+    both = task.loss({k: torch.cat([a[k], b[k]]) for k in a}, target)
+    assert float(both["box"]) == pytest.approx(1.0, abs=1e-5)
+
+
 @pytest.mark.parametrize("samples", [([], []), ([], [(2, _box(3.0))])])
 def test_empty_sample_loss_is_finite(samples: Any) -> None:  # TC34
     task = _task()
@@ -103,10 +112,10 @@ def test_empty_sample_loss_is_finite(samples: Any) -> None:  # TC34
 
 def test_an_unknown_velocity_is_not_trained() -> None:
     task = _task()
-    out = _out([[0.0, 0.0, 0.0]], [_box(1.0, speed=5.0)])
+    out = _out([[0.0, 0.0, 0.0]], [_box(2.0, speed=5.0)])
     out["boxes"].requires_grad_()
     parts = task.loss(out, task.targets(_batch([(0, _box(1.0, speed=math.nan))]), {}))
-    assert float(parts["box"].detach()) == pytest.approx(0.0, abs=1e-6)
+    assert float(parts["box"].detach()) == pytest.approx(1.0, abs=1e-6)  # the rest of the box is
     parts["loss"].backward()
     assert out["boxes"].grad is not None
     assert out["boxes"].grad.isfinite().all()
@@ -173,9 +182,13 @@ def test_the_metric_is_the_center_distance_of_matched_boxes() -> None:
     assert task.metrics(out, task.targets(_batch([]), {})) == {}
 
 
+def test_the_weight_of_the_task_is_used() -> None:
+    assert _task(weight=0.5).weight == 0.5
+
+
 def _model_cfg(**kw: Any) -> dict[str, Any]:
     image = {"name": "timm_image", "model_name": "convnext_atto", "pretrained": False}
-    neck = {"name": "fpn", "out_channels": 8}
+    neck = {"name": "fpn", "out_channels": 12}  # not that of the BEV
     return {"encoders": {"image": image}, "neck": neck, "fusion": {"name": "sum"}, **kw}
 
 
@@ -195,7 +208,17 @@ def test_the_task_needs_a_bev_encoder() -> None:
         build_model(_model_cfg(), {"boxes": CFG}, {})
 
 
-@pytest.mark.parametrize("bad", [{"num_classes": 0}, {"head": None}, {"box_weight": -1.0}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"num_classes": 0},
+        {"head": None},
+        {"box_weight": -1.0},
+        {"class_weight": math.nan},
+        {"velocity_weight": "high"},
+        {"weight": math.inf},
+    ],
+)
 def test_impossible_settings_are_named(bad: dict[str, Any]) -> None:
     with pytest.raises(ConfigError, match=rf"tasks\.boxes\.{next(iter(bad))}"):
         _task(**bad)

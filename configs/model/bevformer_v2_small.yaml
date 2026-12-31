@@ -1,0 +1,20 @@
+# Six cameras -> image encoder -> feature pyramid -> BEV map. The detection head is in `tasks`.
+# Another BEV encoder: model/bev_encoder=ipm
+defaults:
+  - bev_encoder: bevformer_v2_small
+  - _self_
+encoders:
+  image:
+    name: timm_image
+    model_name: convnext_tiny.fb_in22k
+    pretrained: true
+    drop_path_rate: 0.1  # null for backbones that do not support it
+fusion:
+  name: sum
+neck:
+  name: fpn
+  out_channels: 256
+  start: 1       # strides 8, 16, 32 and 64
+  num_levels: 4
+  summary_norm: false  # no task reads the summary, and DDP stops at weights without a gradient
+loss_weighting: fixed  # fixed | uncertainty

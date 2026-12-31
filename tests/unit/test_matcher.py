@@ -89,7 +89,7 @@ def test_predictions_in_training_can_be_matched() -> None:
     assert queries.tolist() == [1]
 
 
-@pytest.mark.parametrize("bad", [{"class_weight": -1.0}, {"box_weight": -0.1}])
+@pytest.mark.parametrize("bad", [{"class_weight": -1.0}, {"box_weight": float("nan")}])
 def test_negative_weights_are_refused(bad: dict[str, float]) -> None:
     with pytest.raises(ConfigError, match=rf"matcher\.{next(iter(bad))}"):
         _matcher(**bad)

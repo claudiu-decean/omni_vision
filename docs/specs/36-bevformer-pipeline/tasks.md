@@ -86,6 +86,9 @@ Tests: TC27. Files: `models/detection/detr_head.py`.
 Tests: TC34. Files: `tasks/detect_3d.py`, `losses/`.
 ### T6.4 First detector training
 Tests: TC37, TC14. Files: `configs/experiment/bevformer_v2.yaml`, `configs/tasks/detect_3d.yaml`.
+### T6.5 Check a detector stage before training
+From the reviews of #65 and #67. The pipeline must refuse a detector stage that would stop at its first batch: data without cameras or boxes, or another number of classes or cameras. With a camera embedding, `data.cameras` must be the list in the checkpoint.
+Files: `pipeline/settings.py`, `pipeline/plan.py`.
 
 ## T7 [P]: nuScenes metrics (covers AC5.1, AC5.2, AC5.3)
 Needs only T2.2 for the metric itself, and T6 for the wiring.
@@ -94,7 +97,7 @@ Needs only T2.2 for the metric itself, and T6 for the wiring.
 ### T7.2 `nuscenes_detection` metric
 Tests: TC40, TC41. Files: `metrics/nuscenes.py`.
 ### T7.3 Validation and checkpoint selection
-Sync validation metrics across GPUs, and reject an unknown `trainer.monitor` before training (review of #49).
+Sync validation metrics across GPUs (add up sums and counts over the epoch; a metric that one process does not log makes `sync_dist` hang, review of #67), and reject an unknown `trainer.monitor` before training (review of #49).
 Tests: TC39, TC42. Files: `training/module.py`, `configs/experiment/bevformer_v2.yaml`.
 
 ## T8: Perspective supervision (covers AC2.5, AC4.2, AC4.3)

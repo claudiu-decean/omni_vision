@@ -7,6 +7,7 @@ from typing import Any
 
 from torch import Tensor, nn
 
+from omni_vision.core.contracts import check_weights
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import Batch, Features, TaskOutput, TeacherOutput
 
@@ -23,6 +24,7 @@ class Task(nn.Module):
         super().__init__()
         if isinstance(requires, str):  # tuple("image") would be ("i", "m", ...)
             raise ConfigError(f"tasks.{task_name}.requires must be a list, got {requires!r}")
+        check_weights(f"tasks.{task_name}", weight=weight)
         self.name = task_name
         self.requires: tuple[str, ...] = tuple(requires)
         self.weight = float(weight)

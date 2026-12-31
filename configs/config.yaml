@@ -16,6 +16,7 @@ defaults:
 run_name: default
 seed: 42
 output_dir: outputs
+teachers: {}  # stays empty when every teacher is removed
 ckpt_path: null  # resume from this checkpoint, e.g. <run dir>/checkpoints/last.ckpt
 
 # Start some modules from another run's checkpoint, with a new optimizer.

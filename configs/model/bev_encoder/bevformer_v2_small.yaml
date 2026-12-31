@@ -1,0 +1,12 @@
+# BEVFormer v2 encoder for a 32 GB Mac or a small GPU: 2.05 m cells, 3 layers.
+name: bevformer_v2
+out_channels: 256
+bev_size: [50, 50]  # rows along y, columns along x
+pc_range: [-51.2, -51.2, -3.0, 51.2, 51.2, 5.0]  # x0, y0, z0, x1, y1, z1 in m, around the car
+num_layers: 3
+num_heads: 8
+num_heights: 4
+num_points: 2  # per head, level and height
+dropout: 0.1
+camera_embedding: true  # false: any number and order of cameras
+num_cameras: 6          # must be the number of data.cameras, always in the same order

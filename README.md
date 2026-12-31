@@ -45,6 +45,13 @@ Useful overrides, passed as `make train-poc ARGS="..."`:
 | Train in stages (`configs/pipeline/`) | `make train-pipeline ARGS="pipeline=tiny"`; reuse a backbone with `stages.backbone.ckpt=<path>`; continue a stopped pipeline with `resume=<run dir>` |
 | Use W&B, or no tracker | `logger=wandb` (needs the `wandb` extra) or `logger=none` |
 
+**3D detection** (in progress): this trains BEVFormer v2 on the six cameras of nuScenes-mini, with a
+distilled backbone. The backbone must have used the same scene split, here `last`. Use
+`model/bev_encoder=ipm` for a simpler BEV encoder.
+```bash
+make train ARGS="experiment=bevformer_v2 data.val_split=last init.ckpt=<run dir>/checkpoints/best.ckpt"
+```
+
 **Faster training:** run the teachers once and reuse their features. This trains without
 augmentation.
 ```bash
