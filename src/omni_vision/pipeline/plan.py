@@ -22,6 +22,7 @@ from omni_vision.pipeline.splits import leaks
 from omni_vision.training.checkpoint import (
     TEACHER_DIMS,
     Weights,
+    check_cameras,
     data_history,
     read_checkpoint,
     student_weights,
@@ -283,6 +284,10 @@ def _check_modules(preview: _Preview, init: StageInit, source: _Preview) -> None
                 f"{key}.modules: '{head}' distills another teacher than in stage '{init.stage}', "
                 "so it cannot be copied"
             )
+    try:
+        check_cameras(preview.model, init.modules, preview.cfg["data"], source.cfg["data"])
+    except ConfigError as err:
+        raise ConfigError(f"{key}.modules: {err}") from err
     try:
         state = source.weights(init.weights)
     except ConfigError as err:

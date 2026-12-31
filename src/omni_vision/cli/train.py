@@ -70,7 +70,7 @@ def train(
     module = OmniLightningModule(plain, teacher_dims=cache.dims if cache else None)
     if init.get("ckpt"):
         module.data_history = init_modules(
-            module.model, init["ckpt"], init["modules"], init["weights"]
+            module.model, init["ckpt"], init["modules"], init["weights"], plain["data"]
         )
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)

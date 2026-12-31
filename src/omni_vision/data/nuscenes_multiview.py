@@ -14,7 +14,7 @@ from PIL import Image
 from torch import Tensor
 from torch.utils.data import Dataset
 
-from omni_vision.core.boxes import BOX_DIM, detection_label
+from omni_vision.core.boxes import BOX_DIM, DETECTION_CLASSES, detection_label
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.geometry import ego_to_image, invert_rigid, rigid_transform
 from omni_vision.core.registry import register
@@ -114,6 +114,7 @@ class NuScenesMultiviewDataset(Dataset[dict[str, Any]]):
             raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
         check_cameras(cameras)
         self.history = check_history(history)
+        self.num_classes = len(DETECTION_CLASSES)
         self.cameras = tuple(cameras)
         self.size = (int(image_size[0]), int(image_size[1]))
         self.transform = build_multiview_transform(self.size, augment=augment and split == "train")

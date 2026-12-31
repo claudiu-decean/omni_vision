@@ -18,7 +18,13 @@ from omni_vision.core.types import IMAGE, Batch
 from omni_vision.models.omni import build_model
 from omni_vision.tasks.base import Task
 from omni_vision.teachers.base import Teacher, TeacherProvider
-from omni_vision.training.checkpoint import DATA_HISTORY, TEACHER_DIMS, data_history, data_record
+from omni_vision.training.checkpoint import (
+    DATA_HISTORY,
+    TEACHER_DIMS,
+    check_cameras,
+    data_history,
+    data_record,
+)
 from omni_vision.training.optim import warmup_cosine
 from omni_vision.utils.redact import redact
 
@@ -170,6 +176,7 @@ class OmniLightningModule(pl.LightningModule):
                 "same value, or start a new run from its weights with init.ckpt"
             )
         history = data_history(checkpoint)
+        check_cameras(self.model, ["bev_encoder"], self.cfg["data"], history[-1]["data"])
         if history[-1] == data_record(self.cfg):  # not with other data, which is another run
             del history[-1]
         self.data_history = history

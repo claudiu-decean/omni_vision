@@ -87,16 +87,42 @@ def weight_differences(target: Mapping[str, Tensor], source: Mapping[str, Tensor
     ]
 
 
+def check_cameras(
+    model: OmniModel, names: Sequence[str], data: Mapping[str, Any], source: Mapping[str, Any]
+) -> None:
+    """Refuse a camera embedding, if ``names`` has it, that was trained for other cameras.
+
+    It belongs to the cameras by position, so another order would give wrong boxes, not an error.
+    ``data`` and ``source`` are the data settings of this run and of the checkpoint.
+    """
+    copied = any(name.split(".")[0] == "bev_encoder" for name in names)
+    if not copied or getattr(model.bev_encoder, "camera_embedding", None) is None:
+        return
+    ours, theirs = data.get("cameras"), source.get("cameras")
+    if ours != theirs:
+        raise ConfigError(
+            f"data.cameras is {ours}, but the camera embedding of the checkpoint was trained with "
+            f"{theirs}, in this order; use the same, or do not copy bev_encoder"
+        )
+
+
 def init_modules(
-    model: OmniModel, path: str | Path, names: Sequence[str], weights: Weights = "auto"
+    model: OmniModel,
+    path: str | Path,
+    names: Sequence[str],
+    weights: Weights = "auto",
+    data: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Copy the weights of the modules at ``names`` from a checkpoint into ``model``.
 
     Each module must match exactly. All are compared first, so an error leaves ``model`` as it was.
-    Returns the data that the weights were trained on (see ``data_history``).
+    Returns the data that the weights were trained on (see ``data_history``). ``data`` are this
+    run's data settings, to compare the cameras.
     """
     modules = select_modules(model, names, key="init.modules")
     ckpt = read_checkpoint(path)
+    if data is not None:
+        check_cameras(model, names, data, ckpt["hyper_parameters"]["data"])
     state = student_weights(ckpt, path, weights)
     parts: dict[str, dict[str, Tensor]] = {}
     for name, module in modules.items():
