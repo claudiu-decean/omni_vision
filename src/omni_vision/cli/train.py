@@ -10,6 +10,7 @@ with ``freeze=[encoders.image]``.
 from __future__ import annotations
 
 import copy
+import logging
 import signal
 import sys
 from collections.abc import Sequence
@@ -25,12 +26,15 @@ from omegaconf import DictConfig, OmegaConf, open_dict
 from omni_vision.cache.reader import open_cache
 from omni_vision.config import CONFIG_DIR, validate
 from omni_vision.data.datamodule import OmniDataModule
+from omni_vision.pipeline.splits import leaks
 from omni_vision.training.callbacks import build_callbacks
 from omni_vision.training.checkpoint import init_modules
 from omni_vision.training.loggers import build_logger, log_run_info
 from omni_vision.training.module import OmniLightningModule
 from omni_vision.training.trainer import build_trainer
 from omni_vision.utils.device import DeviceChoice, apply_env, maybe_compile, resolve_device
+
+log = logging.getLogger("omni_vision.train")
 
 
 def resolve_run_config(cfg: DictConfig) -> tuple[dict[str, Any], DeviceChoice]:
@@ -72,6 +76,12 @@ def train(
         module.data_history = init_modules(
             module.model, init["ckpt"], init["modules"], init["weights"], plain["data"]
         )
+        if seen := sorted({x for run in module.data_history for x in leaks(run, plain)}):
+            log.warning(
+                "init.ckpt was trained on data that this run validates on, so its scores will be "
+                "too good: %s. Use the same data split as that run",
+                ", ".join(seen[:5]) + (", ..." if len(seen) > 5 else ""),
+            )
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)
     trainer.fit(

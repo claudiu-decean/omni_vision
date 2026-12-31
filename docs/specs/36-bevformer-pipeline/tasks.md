@@ -87,8 +87,8 @@ Tests: TC34. Files: `tasks/detect_3d.py`, `losses/`.
 ### T6.4 First detector training
 Tests: TC37, TC14. Files: `configs/experiment/bevformer_v2.yaml`, `configs/tasks/detect_3d.yaml`.
 ### T6.5 Check a detector stage before training
-From the reviews of #65 and #67. The pipeline must refuse a detector stage that would stop at its first batch: data without cameras or boxes, or another number of classes or cameras. With a camera embedding, `data.cameras` must be the list in the checkpoint.
-Files: `pipeline/settings.py`, `pipeline/plan.py`.
+From the reviews of #65 and #67. The pipeline must refuse a detector stage that would stop at its first batch: data without cameras or boxes, or fewer classes than the data or another number of cameras. With a camera embedding, `data.cameras` must be the list in the checkpoint when resuming, or when `bev_encoder` is copied.
+Tests: `tests/unit/test_detector_stage.py`. Files: `pipeline/settings.py`, `pipeline/plan.py`.
 
 ## T7 [P]: nuScenes metrics (covers AC5.1, AC5.2, AC5.3)
 Needs only T2.2 for the metric itself, and T6 for the wiring.
