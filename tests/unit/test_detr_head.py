@@ -113,12 +113,70 @@ def test_box_centers_are_exact_under_mixed_precision() -> None:
     torch.testing.assert_close(boxes[0, 0, :, :3], expected, atol=1e-4, rtol=0)
 
 
-@pytest.mark.parametrize("bad", [{"num_queries": 0}, {"num_layers": 0}, {"num_layers": 1.5}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"num_queries": 0},
+        {"num_queries": True},
+        {"num_layers": 1.5},
+        {"num_heads": 2.0},
+        {"num_heads": 3},
+        {"num_points": 1.5},
+    ],
+)
 def test_impossible_settings_are_named(bad: dict[str, Any]) -> None:
     with pytest.raises(ConfigError, match=rf"head\.{next(iter(bad))}"):
         _head(**bad)
 
 
-def test_the_heads_must_divide_the_channels() -> None:
-    with pytest.raises(ConfigError, match="num_heads=3"):
-        _head(num_heads=3)
+def test_the_box_loss_trains_every_part_that_predicts_the_box() -> None:
+    head = _head(num_layers=1)
+    with torch.no_grad():  # the last layers start at zero, which stops the gradients behind them
+        for parameter in head.parameters():
+            parameter += 0.05 * torch.randn_like(parameter)
+    head(torch.rand(1, 8, 6, 10))["boxes"][..., 3:].sin().sum().backward()
+    assert head.boxes[0][-1].bias.grad[3:].all()
+    layer = head.layers[0]
+    for part in (layer.between_queries, layer.look, layer.feed_forward, layer.norms, head.boxes):
+        assert all(p.grad is not None and p.grad.any() for p in part.parameters())
+
+
+def test_the_query_positions_steer_the_attention_between_queries() -> None:
+    layer = _head().layers[0]
+    position = torch.randn(1, 5, 8, requires_grad=True)
+    torch.nn.init.zeros_(layer.look.output.weight)  # so the positions act only between queries
+    layer(
+        torch.randn(1, 5, 8), position, torch.zeros(1, 5, 1, 2), torch.rand(1, 8, 6, 10)
+    ).square().mul(torch.rand(8)).sum().backward()
+    assert position.grad is not None
+    assert position.grad.any()
+
+
+def test_each_layer_has_its_own_branches_with_two_hidden_layers() -> None:
+    head = _head()
+    for branches in (head.scores, head.boxes):
+        assert len({id(p) for p in branches.parameters()}) == 3 * len(
+            list(branches[0].parameters())
+        )
+        for branch in branches:
+            assert sum(isinstance(m, torch.nn.ReLU) for m in branch) == 2
+
+
+@pytest.mark.parametrize("part", ["between_queries", "look", "feed_forward"])
+def test_dropout_follows_every_part_of_a_layer(part: str) -> None:
+    layer = _head(dropout=0.5).layers[0]
+    after: list[Tensor] = []
+    layer.dropout.register_forward_pre_hook(lambda _, args: after.append(args[0]))
+    made: list[Any] = []
+    layer.get_submodule(part).register_forward_hook(lambda _, __, out: made.append(out))
+    layer(
+        *(torch.randn(1, 5, 8) for _ in range(2)), torch.zeros(1, 5, 1, 2), torch.rand(1, 8, 6, 10)
+    )
+    out = made[0][0] if part == "between_queries" else made[0]
+    assert any(tensor is out for tensor in after)
+    assert layer.between_queries.dropout == layer.feed_forward[2].p == 0.5
+
+
+def test_a_bev_of_another_size_is_refused() -> None:
+    with pytest.raises(ValueError, match=r"\[B, 8, 6, 10\].*\[1, 8, 10, 6\]"):
+        _head()(torch.rand(1, 8, 10, 6))

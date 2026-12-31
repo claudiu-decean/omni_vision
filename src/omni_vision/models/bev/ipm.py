@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from torch import Tensor, nn
 
-from omni_vision.core.errors import ConfigError
+from omni_vision.core.contracts import check_positive
 from omni_vision.core.geometry import project
 from omni_vision.core.registry import register
 from omni_vision.core.types import ViewGeometry
@@ -34,10 +34,7 @@ class IpmEncoder(BevEncoder):
         num_heights: int = 4,
     ) -> None:
         super().__init__(out_channels, bev_size, pc_range)
-        if not isinstance(num_heights, int) or num_heights < 1:
-            raise ConfigError(
-                f"model.bev_encoder.num_heights must be a positive int, got {num_heights!r}"
-            )
+        check_positive("model.bev_encoder", num_heights=num_heights)
         self.level_strides = tuple(level_strides)
         centers = cell_centers(self.bev_size, self.pc_range, num_heights)
         self.register_buffer("points", centers, persistent=False)

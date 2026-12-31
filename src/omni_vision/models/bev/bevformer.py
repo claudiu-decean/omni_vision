@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor, nn
 
+from omni_vision.core.contracts import check_positive
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.geometry import project
 from omni_vision.core.registry import register
@@ -137,11 +138,14 @@ class BevFormerEncoder(BevEncoder):
         num_cameras: int = 6,
     ) -> None:
         super().__init__(out_channels, bev_size, pc_range)
-        counts = {"num_layers": num_layers, "num_heights": num_heights, "num_cameras": num_cameras}
-        counts |= {"num_heads": num_heads, "num_points": num_points}
-        for name, value in counts.items():
-            if not isinstance(value, int) or value < 1:
-                raise ConfigError(f"model.bev_encoder.{name} must be a positive int, got {value!r}")
+        check_positive(
+            "model.bev_encoder",
+            num_layers=num_layers,
+            num_heights=num_heights,
+            num_cameras=num_cameras,
+            num_heads=num_heads,
+            num_points=num_points,
+        )
         if not isinstance(camera_embedding, bool):  # the text "false" would turn it on
             raise ConfigError(
                 "model.bev_encoder.camera_embedding must be true or false, "

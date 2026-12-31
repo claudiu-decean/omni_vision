@@ -7,6 +7,7 @@ import torch.nn.functional as nnf
 from scipy.optimize import linear_sum_assignment
 from torch import Tensor
 
+from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import register
 
 VELOCITY = 8  # encoded boxes from here on; it is often unknown (NaN), so it is not compared
@@ -18,6 +19,9 @@ class HungarianMatcher:
     """One query per box, with the lowest total of the focal class cost and the L1 box cost."""
 
     def __init__(self, class_weight: float = 2.0, box_weight: float = 0.25) -> None:
+        for name, value in (("class_weight", class_weight), ("box_weight", box_weight)):
+            if value < 0:  # it would look for the worst match
+                raise ConfigError(f"matcher.{name} must not be negative, got {value}")
         self.class_weight, self.box_weight = class_weight, box_weight
 
     def cost(self, scores: Tensor, boxes: Tensor, labels: Tensor, truth: Tensor) -> Tensor:
