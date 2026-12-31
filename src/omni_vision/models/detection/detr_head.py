@@ -9,6 +9,7 @@ import torch
 from torch import Tensor, nn
 
 from omni_vision.core.boxes import ENCODED_DIM
+from omni_vision.core.contracts import check_positive
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import register
 from omni_vision.models.bev.deformable import DeformableAttention
@@ -64,10 +65,14 @@ class DeformableDetrHead(nn.Module):
         dropout: float = 0.1,
     ) -> None:
         super().__init__()
-        for name, value in (("num_queries", num_queries), ("num_layers", num_layers)):
-            if not isinstance(value, int) or value < 1:
-                raise ConfigError(f"head.{name} must be a positive int, got {value!r}")
+        counts = {"num_queries": num_queries, "num_layers": num_layers}
+        check_positive("head", **counts, num_heads=num_heads, num_points=num_points)
+        if in_channels % num_heads:
+            raise ConfigError(
+                f"head.num_heads must divide the {in_channels} channels of the BEV, got {num_heads}"
+            )
         dims = in_channels
+        self.bev_shape = (in_channels, *bev_size)
         self.num_classes = num_classes
         self.queries = nn.Parameter(torch.randn(num_queries, dims))
         self.positions = nn.Parameter(torch.randn(num_queries, dims))
@@ -104,8 +109,12 @@ class DeformableDetrHead(nn.Module):
     def forward(self, bev: Tensor) -> dict[str, Tensor]:
         """``logits`` ``[layers, B, Q, classes]`` and encoded ``boxes`` ``[layers, B, Q, 10]``.
 
-        The boxes are float32 also under autocast: float16 has steps of 3 cm at 50 m.
+        The boxes are float32 also under autocast: float16 has steps of 3 cm at 50 m. What a layer
+        predicts is still rounded, which moves a center by a few centimeters.
         """
+        if tuple(bev.shape[1:]) != self.bev_shape:
+            shape = ", ".join(map(str, self.bev_shape))
+            raise ValueError(f"expected a BEV map [B, {shape}], got {list(bev.shape)}")
         b = len(bev)
         query = self.queries.expand(b, -1, -1)
         position = self.positions.expand(b, -1, -1)

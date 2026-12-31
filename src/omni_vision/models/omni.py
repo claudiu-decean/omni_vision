@@ -21,6 +21,7 @@ from omni_vision.core.contracts import (
 )
 from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.geometry import focal_length
+from omni_vision.core.registry import REGISTRY
 from omni_vision.core.types import (
     EGO2IMG,
     IMAGE,
@@ -165,6 +166,26 @@ def _build_bev_encoder(
     return encoder
 
 
+def _task_inputs(
+    key: str, cfg: Mapping[str, Any], neck: Any, bev_encoder: nn.Module | None
+) -> dict[str, Any]:
+    """The sizes that a task is built with."""
+    path = f"tasks.{key}"
+    # build() reports a missing name.
+    task = REGISTRY.get("task", str(cfg["name"]), path=path) if "name" in cfg else None
+    if not getattr(task, "reads_bev", False):
+        channels = {"dense_channels": neck.out_channels, "summary_channels": neck.summary_channels}
+        return dict(channels)
+    if bev_encoder is None:
+        raise ConfigError(f"{path}: '{cfg['name']}' needs model.bev_encoder, which is not set")
+    bev: Any = bev_encoder
+    return {
+        "in_channels": bev.out_channels,
+        "bev_size": bev.bev_size,
+        "pc_range": bev.pc_range,
+    }
+
+
 def build_model(
     model_cfg: Mapping[str, Any], tasks_cfg: Mapping[str, Any], teacher_dims: Mapping[str, int]
 ) -> OmniModel:
@@ -202,11 +223,7 @@ def build_model(
     bev_encoder = _build_bev_encoder(model_cfg, neck, extra=sorted(set(encoders) - {IMAGE}))
     tasks: dict[str, Task] = {}
     for key, tcfg in tasks_cfg.items():
-        extra: dict[str, Any] = {
-            "task_name": key,
-            "dense_channels": neck.out_channels,
-            "summary_channels": neck.summary_channels,
-        }
+        extra = {"task_name": key, **_task_inputs(key, tcfg, neck, bev_encoder)}
         if "teacher" in tcfg:
             if tcfg["teacher"] not in teacher_dims:
                 raise ConfigError(

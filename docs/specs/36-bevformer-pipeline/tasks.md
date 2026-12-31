@@ -72,7 +72,7 @@ Tests: TC29. Files: `models/bev/deformable.py`.
 Spatial cross-attention plus self-attention on the current BEV. Tests: TC15. Files: `models/bev/bevformer.py`.
 
 ## T6: Detection head and task (covers AC4.1, AC4.2, AC4.4, AC4.6)
-Depends on T5. Adds `scipy` as a direct dependency. Two PRs: T6.1–T6.2, then T6.3–T6.4.
+Depends on T5. Adds `scipy` as a direct dependency. One PR each for T6.1–T6.2, T6.3 and T6.4.
 The `bevformer_v2` configs set `camera_embedding: true` and `num_cameras` explicitly; for `synthetic_multiview`, `num_cameras` must be its `cameras`.
 From the review of #65: with a camera embedding, compare `data.cameras` with the list in the checkpoint; another order would give no error.
 From the review of #64: `bevformer_v2_base` needs activation checkpointing per encoder layer (about 13000 of 40000 cells for the rear camera, and six layers).

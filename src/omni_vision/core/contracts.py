@@ -101,3 +101,10 @@ def check_contract(component: object, contract: Contract, *, path: str, name: st
             f"{path}: component '{name}' breaks its contract: attribute '{attribute}' {problem}; "
             f"it must be {rule.expected}"
         )
+
+
+def check_positive(path: str, **counts: Any) -> None:
+    """Raise ``ConfigError`` naming the first setting that is not a positive int."""
+    for name, value in counts.items():
+        if not _is_size(value) or isinstance(value, bool):
+            raise ConfigError(f"{path}.{name} must be a positive int, got {value!r}")

@@ -7,6 +7,7 @@ from torch import Tensor
 
 from omni_vision.components import build
 from omni_vision.core.boxes import encode_boxes
+from omni_vision.core.errors import ConfigError
 
 
 def _matcher(**kw: Any) -> Any:
@@ -66,3 +67,29 @@ def test_predictions_that_are_not_finite_are_reported() -> None:
     predicted[0, 0] = math.nan
     with pytest.raises(ValueError, match="not finite"):
         _matcher()(torch.zeros(1, 1), predicted, torch.tensor([0]), _boxes(0.0))
+
+
+def test_the_heading_is_compared_but_not_the_velocity() -> None:
+    truth = _boxes(0.0)
+    costs = []
+    for index in range(10):
+        predicted = _boxes(0.0)
+        predicted[0, index] += 1
+        costs.append(float(_matcher().cost(torch.zeros(1, 1), predicted, torch.tensor([0]), truth)))
+    same = float(_matcher().cost(torch.zeros(1, 1), truth, torch.tensor([0]), truth))
+    assert [cost - same for cost in costs] == pytest.approx([0.25] * 8 + [0.0] * 2, abs=1e-5)
+    # The class weight of 2: a certain hit against an even one, by the focal formula.
+    assert same == pytest.approx(2.0 * (0.25 - 0.75) * 0.25 * math.log(2), abs=1e-5)
+
+
+def test_predictions_in_training_can_be_matched() -> None:
+    predicted = _boxes(0.0, 5.0).requires_grad_()
+    scores = torch.zeros(2, 1, requires_grad=True)
+    queries, _ = _matcher()(scores, predicted, torch.tensor([0]), _boxes(5.0))
+    assert queries.tolist() == [1]
+
+
+@pytest.mark.parametrize("bad", [{"class_weight": -1.0}, {"box_weight": -0.1}])
+def test_negative_weights_are_refused(bad: dict[str, float]) -> None:
+    with pytest.raises(ConfigError, match=rf"matcher\.{next(iter(bad))}"):
+        _matcher(**bad)
