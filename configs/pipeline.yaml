@@ -1,11 +1,15 @@
 # Train several stages in one command, each starting from the one before:
 #   python -m omni_vision.cli.pipeline pipeline=tiny [stages.<name>.<key>=<value> ...]
+#   python -m omni_vision.cli.pipeline resume=<run dir> [pipeline=tiny stages...]
+# Changing a stage while resuming needs its pipeline=<name>. An unfinished stage continues from its
+# last validation.
 defaults:
-  - pipeline: ???  # a file in configs/pipeline/
+  - pipeline: null  # a file in configs/pipeline/
   - _self_
 
 run_name: pipeline
 output_dir: outputs
+resume: null  # the run dir of a pipeline that was stopped or failed
 
 hydra:
   job:

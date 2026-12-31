@@ -60,7 +60,10 @@ def load_plan(cfg: DictConfig) -> list[Stage]:
     """
     nodes = cfg.get("stages")
     if not nodes or not isinstance(nodes, DictConfig):
-        raise ConfigError("stages must be a mapping with at least one stage")
+        raise ConfigError(
+            "stages must be a mapping with at least one stage; choose one of the pipelines in "
+            "configs/pipeline with pipeline=<name>"
+        )
     parsed: dict[str, Stage] = {}
     where = "common"
     try:

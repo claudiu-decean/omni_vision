@@ -18,6 +18,7 @@ from omni_vision.core.errors import ConfigError, StageFailedError
 from omni_vision.pipeline import runner as runner_module
 from omni_vision.pipeline.plan import Stage, load_plan
 from omni_vision.pipeline.runner import Runner, run_pipeline, run_stage, stage_command
+from omni_vision.pipeline.state import PipelineState
 from tests.unit.test_pipeline import _cfg
 
 
@@ -32,7 +33,7 @@ class FakeRunner:
 
     def __call__(self, command: list[str], out_dir: Path) -> int:
         self.commands[out_dir.name] = command
-        (out_dir / "checkpoints").mkdir(parents=True)
+        (out_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
         for name in self.write:
             (out_dir / "checkpoints" / f"{name}.ckpt").touch()
         return self.code if out_dir.name == self.fail else 0
@@ -108,13 +109,12 @@ def test_a_folder_with_checkpoints_is_not_trained_in_again(tmp_path: Path, tiny_
     old.parent.mkdir(parents=True)
     old.touch()
     runner = FakeRunner()
-    with pytest.raises(ConfigError, match=r"'second' already has checkpoints.*hydra\.run\.dir"):
+    with pytest.raises(ConfigError, match=r"'second' has checkpoints.*resume="):
         run_pipeline(load_plan(_cfg()), tmp_path, runner)
     assert not runner.commands  # found before the first stage trains
-    old.unlink()
+    old.rename(old.with_name(".DS_Store"))  # other files are not in the way
     (tmp_path / "backbone/checkpoints").mkdir(parents=True)
     (tmp_path / "backbone/checkpoints/best.ckpt").touch()
-    old.parent.rmdir()
     run_pipeline(load_plan(_cfg(f"stages.backbone.ckpt='{tiny_ckpt}'")), tmp_path, runner)
     assert list(runner.commands) == ["second"]  # a stage that is not trained may have some
 
@@ -215,7 +215,7 @@ def test_a_failed_stage_leaves_no_process_behind(tmp_path: Path) -> None:
     pytest.fail("the child of the failed stage is still running")
 
 
-@pytest.mark.parametrize("number", cli.STOP_SIGNALS)
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT])
 def test_only_the_first_stop_signal_counts(number: signal.Signals) -> None:
     before = {n: signal.getsignal(n) for n in cli.STOP_SIGNALS}
     try:
@@ -248,13 +248,18 @@ def test_stages_get_the_environment_from_before_the_check(
         monkeypatch.setenv("SET_BY_CHECK", "1")
         return []
 
-    def runs_a_stage(stages: list[Stage], out_dir: Path, runner: Runner) -> dict[str, Path]:
+    def runs_a_stage(
+        stages: list[Stage], out_dir: Path, runner: Runner, state: PipelineState
+    ) -> dict[str, Path]:
         code = "import os, sys; sys.exit('SET_BY_CHECK' in os.environ)"
         assert runner([sys.executable, "-c", code], out_dir) == 0
         return {}
 
     monkeypatch.delenv("SET_BY_CHECK", raising=False)
-    hydra_cfg = SimpleNamespace(runtime=SimpleNamespace(output_dir=str(tmp_path)))
+    hydra_cfg = SimpleNamespace(
+        runtime=SimpleNamespace(output_dir=str(tmp_path)),
+        overrides=SimpleNamespace(task=[]),
+    )
     monkeypatch.setattr(cli, "HydraConfig", SimpleNamespace(get=lambda: hydra_cfg))
     monkeypatch.setattr(cli, "load_plan", changes_environment)
     monkeypatch.setattr(cli, "run_pipeline", runs_a_stage)

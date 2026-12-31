@@ -18,6 +18,7 @@ from omni_vision.utils.redact import redact
 
 log = logging.getLogger("omni_vision.loggers")
 
+PIPELINE_ID = "OMNI_VISION_PIPELINE"  # set by the pipeline for its stages
 LOGGERS = ("mlflow", "none", "wandb")
 NO_WANDB = "logger=wandb needs the `wandb` extra: `uv sync --extra <torch variant> --extra wandb`"
 VERSIONED = ("omni-vision", "torch", "lightning", "timm", "transformers")
@@ -93,6 +94,8 @@ def log_run_info(logger: Logger | Literal[False], cfg: Mapping[str, Any]) -> Non
         return
     info = {"git_sha": git_sha()}
     info |= {f"version.{p}": importlib.metadata.version(p) for p in VERSIONED}
+    if pipeline := os.environ.get(PIPELINE_ID):
+        info["pipeline"] = pipeline
     safe = redact(cfg)
     if isinstance(logger, MLFlowLogger):
         logger.log_hyperparams(safe)

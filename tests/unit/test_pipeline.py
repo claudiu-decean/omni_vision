@@ -13,6 +13,11 @@ from omni_vision.pipeline.plan import Stage, StageInit, load_plan
 from omni_vision.pipeline.splits import leaks
 
 
+def test_no_validation_samples_are_needed_without_validation() -> None:
+    change = {"overrides": ["data.num_val=0", "+trainer.limit_val_batches=0"]}
+    assert len(load_plan(_cfg(second=change))) == 2
+
+
 def _cfg(*overrides: str, **stages: dict[str, Any]) -> DictConfig:
     cfg = compose(["pipeline=tiny", *overrides], config_name="pipeline")
     with open_dict(cfg):
