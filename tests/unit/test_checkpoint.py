@@ -7,7 +7,7 @@ import torch
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError
 from omni_vision.training import module as module_mod
-from omni_vision.training.checkpoint import build_student, load_student
+from omni_vision.training.checkpoint import load_student, without_pretrained
 
 
 def test_ckpt_loads_with_weights_only(tiny_ckpt: Path) -> None:  # TC41
@@ -39,11 +39,10 @@ def test_load_student_builds_no_teacher_and_downloads_nothing(  # TC62
     assert set(out) == {"distill_dinov3", "distill_siglip2"}
 
 
-def test_build_student_leaves_the_config_alone(tiny_ckpt: Path) -> None:
-    cfg = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)["hyper_parameters"]
-    cfg["model"]["encoders"]["image"]["pretrained"] = True
-    build_student(cfg, {"dinov3": 32, "siglip2": 32})
-    assert cfg["model"]["encoders"]["image"]["pretrained"] is True
+def test_without_pretrained_leaves_the_config_alone() -> None:
+    cfg = {"encoders": {"image": {"name": "timm_image", "pretrained": True}, "lidar": {}}}
+    assert without_pretrained(cfg)["encoders"]["image"]["pretrained"] is False
+    assert cfg["encoders"]["image"] == {"name": "timm_image", "pretrained": True}
 
 
 def test_load_student_rejects_other_files(tmp_path: Path) -> None:

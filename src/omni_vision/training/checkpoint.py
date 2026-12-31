@@ -14,6 +14,7 @@ from torch import Tensor
 from omni_vision.core.errors import ConfigError
 from omni_vision.models.omni import OmniModel, build_model
 from omni_vision.models.select import select_modules
+from omni_vision.utils.redact import redact
 
 MODEL_PREFIX = "model."
 TEACHER_DIMS = "teacher_dims"
@@ -60,10 +61,17 @@ def student_weights(
     return {k.removeprefix(MODEL_PREFIX): v for k, v in state.items() if k.startswith(MODEL_PREFIX)}
 
 
+def data_record(cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """What a run trains on. Folders are absolute, so the record holds in any working folder."""
+    data = dict(redact(cfg["data"]))
+    if data.get("root"):
+        data["root"] = str(Path(data["root"]).absolute())
+    return {"seed": cfg["seed"], "data": data}
+
+
 def data_history(ckpt: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The ``data`` settings and ``seed`` of all runs that led to a checkpoint, oldest first."""
-    cfg = ckpt["hyper_parameters"]
-    return [*ckpt.get(DATA_HISTORY, []), {"seed": cfg["seed"], "data": cfg["data"]}]
+    """The records of all runs that led to a checkpoint, oldest first, its own run last."""
+    return list(ckpt.get(DATA_HISTORY) or [data_record(ckpt["hyper_parameters"])])
 
 
 def weight_differences(target: Mapping[str, Tensor], source: Mapping[str, Tensor]) -> list[str]:
@@ -106,13 +114,13 @@ def init_modules(
     return data_history(ckpt)
 
 
-def build_student(cfg: Mapping[str, Any], teacher_dims: Mapping[str, int]) -> OmniModel:
-    """The student with random weights: no pretrained backbone is downloaded."""
-    model_cfg = copy.deepcopy(cfg["model"])
+def without_pretrained(model_cfg: Mapping[str, Any]) -> dict[str, Any]:
+    """A copy of ``cfg.model`` that builds the student without downloading a backbone."""
+    model_cfg = copy.deepcopy(dict(model_cfg))
     for encoder in model_cfg["encoders"].values():
         if "pretrained" in encoder:
             encoder["pretrained"] = False
-    return build_model(model_cfg, cfg["tasks"], teacher_dims)
+    return model_cfg
 
 
 def load_student(path: str | Path, weights: Weights = "auto") -> LoadedStudent:
@@ -123,6 +131,6 @@ def load_student(path: str | Path, weights: Weights = "auto") -> LoadedStudent:
     ckpt = read_checkpoint(path)
     cfg: dict[str, Any] = ckpt["hyper_parameters"]
     dims = dict(ckpt[TEACHER_DIMS])
-    model = build_student(cfg, dims)
+    model = build_model(without_pretrained(cfg["model"]), cfg["tasks"], dims)
     model.load_state_dict(student_weights(ckpt, path, weights))
     return LoadedStudent(model.eval(), cfg, dims)

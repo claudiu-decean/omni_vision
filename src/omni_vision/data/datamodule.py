@@ -15,7 +15,7 @@ from omni_vision.components import build
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import LIST_KEYS, Batch
 
-_LOADER_KEYS = ("batch_size", "num_workers")
+LOADER_KEYS = ("batch_size", "num_workers")
 
 
 def collate(samples: Sequence[Mapping[str, Any]]) -> Batch:
@@ -46,7 +46,7 @@ class OmniDataModule(LightningDataModule):
         self.datasets: dict[str, Dataset[Any]] = {}
 
     def _dataset(self, split: str) -> Dataset[Any]:
-        ds_cfg = {k: v for k, v in self.cfg.items() if k not in _LOADER_KEYS}
+        ds_cfg = {k: v for k, v in self.cfg.items() if k not in LOADER_KEYS}
         ds: Dataset[Any] = build("dataset", ds_cfg, path="data", split=split, seed=self.seed)
         return ds if self.cache is None else WithTeacherTargets(ds, self.cache)
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import itertools
 import time
-from collections.abc import Mapping
 from typing import Any, cast
 
 import lightning as pl
@@ -16,10 +15,10 @@ from omni_vision.components import build, build_teachers
 from omni_vision.config import active_teachers
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import IMAGE, Batch
-from omni_vision.models.omni import OmniModel, build_model
+from omni_vision.models.omni import build_model
 from omni_vision.tasks.base import Task
 from omni_vision.teachers.base import Teacher, TeacherProvider
-from omni_vision.training.checkpoint import DATA_HISTORY, TEACHER_DIMS
+from omni_vision.training.checkpoint import DATA_HISTORY, TEACHER_DIMS, data_history, data_record
 from omni_vision.training.optim import warmup_cosine
 from omni_vision.utils.redact import redact
 
@@ -33,21 +32,6 @@ def mem_gb(device: torch.device) -> float | None:
     if device.type == "mps":
         return torch.mps.current_allocated_memory() / 1e9
     return None
-
-
-def build_weighting(model_cfg: Mapping[str, Any], model: OmniModel) -> nn.Module:
-    weighting: nn.Module = build(
-        "loss",
-        {"name": model_cfg.get("loss_weighting", "fixed")},
-        path="model.loss_weighting",
-        weights={k: cast(Task, t).weight for k, t in model.tasks.items()},
-    )
-    return weighting
-
-
-def check_optimizer(cfg: Mapping[str, Any]) -> None:
-    if cfg.get("name") != "adamw":
-        raise ConfigError(f"optim.name '{cfg.get('name')}' is not supported. Available: adamw")
 
 
 class OmniLightningModule(pl.LightningModule):
@@ -75,11 +59,16 @@ class OmniLightningModule(pl.LightningModule):
         self.provider = TeacherProvider(
             self.teacher_dims if mode == "offline" else self.teachers, mode=mode
         )
-        self.weighting = build_weighting(cfg["model"], self.model)
+        self.weighting = build(
+            "loss",
+            {"name": cfg["model"].get("loss_weighting", "fixed")},
+            path="model.loss_weighting",
+            weights={k: cast(Task, t).weight for k, t in self.model.tasks.items()},
+        )
         # Teacher weights are not checkpointed (see on_save_checkpoint), so loading is lenient.
         self.strict_loading = False
         self._t_last: float | None = None
-        # The data of earlier runs that this one starts from; saved in every checkpoint.
+        # The data of earlier runs that this one starts from.
         self.data_history: list[dict[str, Any]] = []
 
     def compute_losses(
@@ -154,7 +143,8 @@ class OmniLightningModule(pl.LightningModule):
 
     def build_optimizer(self, total_steps: int) -> dict[str, Any]:
         o = self.cfg["optim"]
-        check_optimizer(o)
+        if o.get("name") != "adamw":
+            raise ConfigError(f"optim.name '{o.get('name')}' is not supported. Available: adamw")
         opt = torch.optim.AdamW(
             self.param_groups(), weight_decay=float(o["weight_decay"]), betas=tuple(o["betas"])
         )
@@ -179,12 +169,15 @@ class OmniLightningModule(pl.LightningModule):
                 f"the checkpoint was trained with freeze=[{', '.join(saved)}]; resume with the "
                 "same value, or start a new run from its weights with init.ckpt"
             )
-        self.data_history = checkpoint.get(DATA_HISTORY, [])
+        history = data_history(checkpoint)
+        if history[-1] == data_record(self.cfg):  # not with other data, which is another run
+            del history[-1]
+        self.data_history = history
 
     def on_save_checkpoint(self, checkpoint: dict[str, Any]) -> None:
         """Drop frozen teacher weights: they are pinned in config and reloaded from source."""
         sd = checkpoint["state_dict"]
         for k in [k for k in sd if k.startswith(TEACHERS_PREFIX)]:
             del sd[k]
-        checkpoint[DATA_HISTORY] = self.data_history
+        checkpoint[DATA_HISTORY] = [*self.data_history, data_record(self.cfg)]
         checkpoint[TEACHER_DIMS] = dict(self.teacher_dims)  # lets load_student skip the teachers

@@ -17,12 +17,11 @@ from omni_vision.config import INIT_WEIGHTS, active_teachers, check_names, compo
 from omni_vision.core.errors import ConfigError
 from omni_vision.models.omni import OmniModel
 from omni_vision.models.select import select_modules
-from omni_vision.pipeline.settings import check_settings
+from omni_vision.pipeline.settings import try_settings
 from omni_vision.pipeline.splits import leaks
 from omni_vision.training.checkpoint import (
     TEACHER_DIMS,
     Weights,
-    build_student,
     data_history,
     read_checkpoint,
     student_weights,
@@ -62,13 +61,15 @@ def load_plan(cfg: DictConfig) -> list[Stage]:
     nodes = cfg.get("stages")
     if not nodes or not isinstance(nodes, DictConfig):
         raise ConfigError("stages must be a mapping with at least one stage")
-    common = _strings("common", cfg.get("common"))
     parsed: dict[str, Stage] = {}
-    for name in map(str, nodes):
-        try:
-            parsed[name] = _parse(name, nodes[name], common)
-        except OmegaConfBaseException as err:  # a reference that does not exist
-            raise ConfigError(f"stages.{name}: {err}") from err
+    where = "common"
+    try:
+        common = _strings(where, cfg.get("common"))
+        for key in nodes:
+            where = f"stages.{key!s}"
+            parsed[str(key)] = _parse(str(key), nodes[key], common)
+    except OmegaConfBaseException as err:  # a reference that does not exist
+        raise ConfigError(f"{where}: {err}") from err
     stages = _needed(_in_order(parsed))
     _check(stages)
     return stages
@@ -203,25 +204,28 @@ class _Preview:
             )
         self.cfg, device = resolve_run_config(composed)
         self.dims = self._teacher_dims()
-        self.model = build_student(self.cfg, self.dims)
-        check_settings(self.cfg, device, self.model)
+        self.model = try_settings(self.cfg, device, self.dims)
 
     def _teacher_dims(self) -> dict[str, int]:
         """Sizes of the distillation heads, which are really known once the teachers are loaded.
 
         A head can be copied only for the same teacher, so its size is that of the source's head.
         """
-        dims: dict[str, int] = {}
+        dims = dict.fromkeys(active_teachers(self.cfg), 1)
         if self.source:
-            for name, task in self.cfg["tasks"].items():
-                used = self.source.cfg["tasks"].get(name, {}).get("teacher")
-                if "teacher" in task and used in self.source.dims:
-                    dims[task["teacher"]] = self.source.dims[used]
-        return {**dict.fromkeys(active_teachers(self.cfg), 1), **dims}
+            for ours in dims:
+                for theirs, size in self.source.dims.items():
+                    if self._teacher(ours) == self.source._teacher(theirs):
+                        dims[ours] = size
+        return dims
+
+    def _teacher(self, name: str) -> Any:
+        """The settings that decide its features; ``load_text`` does not."""
+        return {k: v for k, v in redact(self.cfg["teachers"][name]).items() if k != "load_text"}
 
     def same_teacher(self, task: str, source: _Preview) -> bool:
         teachers = [
-            redact(p.cfg["teachers"][p.cfg["tasks"][task]["teacher"]])
+            p._teacher(p.cfg["tasks"][task]["teacher"])
             for p in (self, source)
             if "teacher" in p.cfg["tasks"].get(task, {})
         ]
@@ -274,7 +278,7 @@ def _check_modules(preview: _Preview, init: StageInit, source: _Preview) -> None
         if copied and not preview.same_teacher(task, source):
             raise ConfigError(
                 f"{key}.modules: '{head}' distills another teacher than in stage '{init.stage}', "
-                "so its weights do not fit"
+                "so it cannot be copied"
             )
     try:
         state = source.weights(init.weights)

@@ -1,11 +1,12 @@
 """``init``: start named modules from another run's checkpoint."""
 
 from pathlib import Path
+from typing import Any, cast
 
 import lightning as pl
 import pytest
 import torch
-from omegaconf import open_dict
+from omegaconf import OmegaConf, open_dict
 
 from omni_vision.cli.train import train
 from omni_vision.config import compose, validate
@@ -225,7 +226,7 @@ def test_a_checkpoint_from_before_freeze_resumes(
     tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path
 ) -> None:
     ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)
-    del ckpt["hyper_parameters"]["freeze"], ckpt["hyper_parameters"]["init"]
+    del ckpt["hyper_parameters"]["freeze"], ckpt["hyper_parameters"]["init"], ckpt["data_history"]
     torch.save(ckpt, tiny_ckpt)
     steps = ["+trainer.max_steps=2", "+trainer.limit_val_batches=0", f"ckpt_path='{tiny_ckpt}'"]
     assert train(compose([*tiny_overrides, *steps]), tmp_path / "on")[1].global_step == 2
@@ -263,3 +264,16 @@ def test_checkpoints_remember_the_data_of_earlier_runs(
     assert counts(third) == [16, 8, 12]
     resumed = saved("on", f"ckpt_path='{third}'", "data.num_train=12", "+trainer.max_steps=2")
     assert counts(resumed) == [16, 8, 12]
+    # Resuming with other data does not hide what the weights have already seen.
+    changed = saved("off", f"ckpt_path='{third}'", "data.num_train=16", "+trainer.max_steps=2")
+    assert counts(changed) == [16, 8, 12, 16]
+
+
+def test_the_recorded_folder_does_not_depend_on_the_working_folder(
+    tiny_overrides: list[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    plain = OmegaConf.to_container(compose([*tiny_overrides, "+data.root=images"]), resolve=True)
+    monkeypatch.chdir(tmp_path)
+    ckpt: dict[str, Any] = {"state_dict": {}}
+    OmniLightningModule(cast(dict[str, Any], plain)).on_save_checkpoint(ckpt)
+    assert ckpt["data_history"][0]["data"]["root"] == str(tmp_path / "images")
