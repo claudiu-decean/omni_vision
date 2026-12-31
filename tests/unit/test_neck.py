@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 import torch
 
@@ -80,6 +82,11 @@ def test_fpn_passes_context_down_but_not_up() -> None:
 def test_fpn_rejects_levels_it_cannot_build(bad: dict[str, int]) -> None:
     with pytest.raises(ConfigError, match=r"model\.neck\.(start|num_levels)"):
         build("neck", {"name": "fpn", **bad}, in_channels=CHANNELS)
+
+
+def test_fpn_has_a_summary_norm_by_default() -> None:
+    neck: Any = build("neck", {"name": "fpn", "out_channels": 8}, in_channels=CHANNELS)
+    assert isinstance(neck.summary_norm, torch.nn.LayerNorm)
 
 
 def test_fpn_without_the_summary_norm_has_no_unused_weights() -> None:

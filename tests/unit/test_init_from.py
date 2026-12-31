@@ -167,6 +167,29 @@ def test_several_modules_are_copied_and_frozen(
     assert not any(m.training for part in frozen for m in part.modules())
 
 
+def test_a_start_from_weights_that_saw_the_validation_data_warns(
+    tiny_overrides: list[str],
+    tiny_ckpt: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    seen = []
+
+    def leaks(source: dict[str, Any], target: dict[str, Any]) -> list[str]:
+        seen.append((source["data"]["name"], target["data"]["name"]))
+        return ["scene-0103"]
+
+    monkeypatch.setattr("omni_vision.cli.train.leaks", leaks)
+    stop = ["+trainer.max_steps=1", "+trainer.limit_val_batches=0"]
+    train(compose([*tiny_overrides, *stop]), tmp_path / "a")
+    assert not seen
+    train(compose([*tiny_overrides, *stop, f"init.ckpt='{tiny_ckpt}'"]), tmp_path / "b")
+    assert seen == [("synthetic", "synthetic")]
+    assert "init.ckpt" in caplog.text
+    assert "scene-0103" in caplog.text
+
+
 @pytest.mark.parametrize("change", ["missing in the checkpoint", "not in the model"])
 def test_init_rejects_other_keys_and_changes_nothing(
     tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path, change: str

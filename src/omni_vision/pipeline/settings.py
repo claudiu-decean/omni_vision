@@ -9,15 +9,19 @@ import inspect
 from collections.abc import Mapping
 from importlib.util import find_spec
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
+
+import torch
 
 from omni_vision.cache.reader import open_cache
+from omni_vision.components import build
 from omni_vision.config import active_teachers
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import REGISTRY
-from omni_vision.data.datamodule import LOADER_KEYS, OmniDataModule
+from omni_vision.data.datamodule import LOADER_KEYS, OmniDataModule, collate
 from omni_vision.data.nuscenes import VAL_SPLITS
 from omni_vision.models.omni import STRIDE, OmniModel
+from omni_vision.tasks.base import Task
 from omni_vision.training.callbacks import build_callbacks
 from omni_vision.training.checkpoint import without_pretrained
 from omni_vision.training.loggers import NO_WANDB, check_logger
@@ -33,6 +37,7 @@ def try_settings(
 ) -> OmniModel:
     """Build everything that training with ``cfg`` needs, except teachers and data.
 
+    A detector is also tried on the first sample, so this then reads the tables of the dataset.
     Returns the student with random weights. Building the ``Trainer`` can change global settings
     of this process, such as ``trainer.deterministic``; training belongs in another process.
     """
@@ -51,6 +56,7 @@ def try_settings(
     if cfg["logger"].get("name") == "wandb" and find_spec("wandb") is None:
         raise ConfigError(NO_WANDB)
     _check_trainer(cfg["trainer"], module.model)
+    _try_detectors(cfg, module.model)
     out_dir = Path(".")  # nothing is written before training starts
     build_trainer(cfg["trainer"], False, out_dir, device, build_callbacks(cfg, out_dir))
     return module.model
@@ -91,6 +97,30 @@ def _check_data(cfg: Mapping[str, Any]) -> None:
     size = data.get("image_size") or ()
     if any(int(side) % STRIDE for side in size):
         raise ConfigError(f"data.image_size must be divisible by {STRIDE}, got {list(size)}")
+
+
+@torch.no_grad()
+def _try_detectors(cfg: Mapping[str, Any], model: OmniModel) -> None:
+    """Run the tasks that learn from labeled boxes on one sample of the training data."""
+    tasks = {name: cast(Task, task) for name, task in model.tasks.items()}
+    tasks = {name: task for name, task in tasks.items() if task.reads_bev}
+    if not tasks:
+        return
+    settings = {k: v for k, v in cfg["data"].items() if k not in LOADER_KEYS}
+    dataset: Any = build("dataset", settings, path="data", split="train", seed=int(cfg["seed"]))
+    # One sample need not have every class.
+    classes = getattr(dataset, "num_classes", None)
+    for name, task in tasks.items():
+        known = getattr(task, "num_classes", None)
+        if classes is not None and known is not None and known < classes:
+            raise ConfigError(
+                f"tasks.{name}.num_classes is {known}, but the data has {classes} classes"
+            )
+    batch = collate([dataset[0]])
+    out = model.eval()(batch, tasks=list(tasks))
+    for name, task in tasks.items():
+        task.loss(out[name], task.targets(batch, {}))
+    model.train()
 
 
 def _check_trainer(trainer: Mapping[str, Any], model: OmniModel) -> None:

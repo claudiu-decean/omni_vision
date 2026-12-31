@@ -1,6 +1,7 @@
 # @package _global_
 # 3D detection from six cameras on nuScenes-mini at 800x448, without distillation.
 # Start from a distilled backbone with init.ckpt=<path>; freeze=[encoders.image] keeps it fixed.
+# Use the scene split of that backbone: data.val_split=last for one from experiment=poc_distill.
 defaults:
   - /tasks@tasks.detect_3d: detect_3d
   - override /tasks@tasks.distill_dinov3: null
@@ -15,7 +16,7 @@ run_name: bevformer_v2
 pca_images: 0  # nothing is distilled
 data:
   history: []  # the model does not use earlier frames yet
-optim:  # as in BEVFormer
+optim:  # as in BEVFormer, which has 8 samples per step; here it is data.batch_size, not trainer's
   lr: 2.0e-4
   backbone_lr: 2.0e-5
   weight_decay: 0.01

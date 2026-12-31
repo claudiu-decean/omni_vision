@@ -123,3 +123,16 @@ def test_the_experiment_is_a_detector_for_six_cameras() -> None:
     assert encoder.num_cameras == len(cfg.data.cameras) == 6
     model = build_model(cfg.model, cfg.tasks, {})
     assert model.tasks["detect_3d"].num_classes == 10
+
+
+def test_the_detector_settings_belong_together() -> None:
+    cfg = compose(["experiment=bevformer_v2"])
+    ipm = compose(["experiment=bevformer_v2", "model/bev_encoder=ipm"]).model.bev_encoder
+    encoder, task = cfg.model.bev_encoder, cfg.tasks.detect_3d
+    assert encoder.bev_size == ipm.bev_size == [50, 50]
+    # Boxes are in the ego frame, whose origin is on the ground.
+    assert encoder.pc_range == ipm.pc_range == [-51.2, -51.2, -3.0, 51.2, 51.2, 5.0]
+    for weight in ("class_weight", "box_weight"):
+        assert task.matcher[weight] == task[weight]
+    distilled = compose(["experiment=poc_distill"]).model.encoders.image
+    assert cfg.model.encoders.image.model_name == distilled.model_name

@@ -208,6 +208,8 @@ History is a list of keyframe offsets (`history: [-1]`). Keyframes are 0.5 s apa
 | A component breaks its contract | `ConfigError` with the config path and the attribute (AC2.3) |
 | A name in `init.modules` or `freeze` does not exist | `ConfigError` listing the available modules |
 | Shapes differ between stages | `ConfigError` before stage 1 starts (AC1.7) |
+| The data does not fit the detector (no cameras or boxes, other numbers of classes or cameras) | `ConfigError` before stage 1 starts: the stage runs once on its first training sample |
+| A camera embedding is copied or resumed with other `data.cameras`, or in another order | `ConfigError` |
 | Resume with a changed config for a finished stage | `ConfigError` listing the differing keys (AC1.5) |
 | Point behind a camera or outside the image | Masked out of the attention; a BEV cell that no camera sees keeps its query |
 | Start of a scene | `history_valid=false`; the current BEV fills the slot (AC3.5) |
