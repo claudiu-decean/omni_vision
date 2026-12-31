@@ -7,6 +7,8 @@ from collections.abc import Sequence
 import torch.nn.functional as nnf
 from torch import Tensor, nn
 
+from omni_vision.core.contracts import PYRAMID_STRIDES
+from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import register
 from omni_vision.core.types import Features
 
@@ -41,3 +43,59 @@ class FpnLiteNeck(nn.Module):
         dense = self.smooth(self.lat16(s16) + top)
         summary = self.summary_norm(s32.mean(dim=(2, 3)))
         return Features(dense=dense, summary=summary, pyramid=pyramid)
+
+
+@register("neck", "fpn")
+class FpnNeck(nn.Module):
+    """Feature pyramid network with ``num_levels`` maps, for models that need several scales.
+
+    It uses the backbone stages from ``start`` on; each level past the last stage halves the one
+    before. ``dense`` is the stride-16 level and ``summary`` is the one of ``fpn_lite``.
+    What no task uses gets no gradient, and DDP then needs
+    ``trainer.strategy=ddp_find_unused_parameters_true``.
+    """
+
+    def __init__(
+        self,
+        in_channels: Sequence[int],
+        out_channels: int = 256,
+        start: int = 1,
+        num_levels: int = 4,
+    ) -> None:
+        super().__init__()
+        if not 0 <= start <= 2:
+            raise ConfigError(f"model.neck.start must be 0, 1 or 2 (stride 16), got {start}")
+        used = in_channels[start:]
+        if num_levels < len(used):
+            raise ConfigError(
+                f"model.neck.num_levels must be at least {len(used)} with start={start}, "
+                f"to use every later backbone stage, got {num_levels}"
+            )
+        self.out_channels = out_channels
+        self.summary_channels = in_channels[-1]
+        self.level_strides = tuple(PYRAMID_STRIDES[start] * 2**i for i in range(num_levels))
+        self.start = start
+        self.lateral = nn.ModuleList(nn.Conv2d(c, out_channels, 1) for c in used)
+        self.smooth = nn.ModuleList(self._conv(out_channels, 1) for _ in used)
+        self.extra = nn.ModuleList(
+            self._conv(out_channels, 2) for _ in range(num_levels - len(used))
+        )
+        self.summary_norm = nn.LayerNorm(in_channels[-1])
+
+    @staticmethod
+    def _conv(channels: int, stride: int) -> nn.Module:
+        return nn.Sequential(
+            nn.Conv2d(channels, channels, 3, stride=stride, padding=1), nn.GroupNorm(1, channels)
+        )
+
+    def forward(self, pyramid: list[Tensor]) -> Features:
+        maps = [lat(s) for lat, s in zip(self.lateral, pyramid[self.start :], strict=True)]
+        for i in range(len(maps) - 1, 0, -1):
+            up = nnf.interpolate(maps[i], size=maps[i - 1].shape[-2:], mode="nearest")
+            maps[i - 1] = maps[i - 1] + up
+        levels = [smooth(m) for smooth, m in zip(self.smooth, maps, strict=True)]
+        for conv in self.extra:
+            levels.append(conv(levels[-1]))
+        summary = self.summary_norm(pyramid[-1].mean(dim=(2, 3)))
+        dense = levels[self.level_strides.index(16)]
+        return Features(dense=dense, summary=summary, pyramid=pyramid, levels=levels)

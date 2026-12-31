@@ -12,7 +12,7 @@ import pytest
 from omni_vision.core.errors import ConfigError, StageFailedError
 from omni_vision.pipeline.plan import Stage, load_plan
 from omni_vision.pipeline.runner import run_pipeline, run_stage
-from omni_vision.pipeline.state import STATE, PipelineState, lock, pipeline_folder
+from omni_vision.pipeline.state import OVERRIDES, STATE, PipelineState, lock, pipeline_folder
 from tests.unit.test_pipeline import _cfg
 from tests.unit.test_pipeline_runner import FakeRunner
 
@@ -205,7 +205,7 @@ def test_a_changed_config_is_reported_without_a_checkpoint(
 @pytest.mark.parametrize("text", ["", "{", "{}", "[]"])
 def test_a_damaged_state_is_reported(tmp_path: Path, text: str) -> None:
     (tmp_path / STATE).write_text(text)
-    with pytest.raises(ConfigError, match=r"pipeline\.json is damaged"):
+    with pytest.raises(ConfigError, match=r"pipeline\.json.*damaged"):
         PipelineState.load(tmp_path)
 
 
@@ -249,3 +249,9 @@ def test_a_folder_is_used_by_one_pipeline_at_a_time(tmp_path: Path) -> None:
     with lock(tmp_path) as held:  # released, and inherited by the stage
         code = f"import os; os.fstat({held})"
         assert run_stage([sys.executable, "-c", code], tmp_path, keep_open=(held,)) == 0
+
+
+def test_damaged_overrides_are_reported(stopped: Path) -> None:
+    (stopped / OVERRIDES).write_text("a: [")
+    with pytest.raises(ConfigError, match=r"pipeline_overrides\.yaml.*damaged"):
+        PipelineState.load(stopped)

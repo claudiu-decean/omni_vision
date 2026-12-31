@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from omegaconf import OmegaConf
+from yaml import YAMLError  # type: ignore[import-untyped]  # comes with omegaconf
 
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError
@@ -51,8 +52,9 @@ class PipelineState:
             data = json.loads((out_dir / STATE).read_text())
             state.id, state.stages = data["id"], data["stages"]
             saved: Any = OmegaConf.to_container(OmegaConf.load(out_dir / OVERRIDES))
-        except (OSError, ValueError, KeyError, TypeError) as err:
-            raise ConfigError(f"{out_dir / STATE} is damaged: {err!r}") from err
+        except (OSError, ValueError, KeyError, TypeError, YAMLError) as err:
+            files = f"{STATE} or {OVERRIDES}"
+            raise ConfigError(f"{files} in {out_dir} is missing or damaged: {err!r}") from err
         state.overrides = saved
         return state
 

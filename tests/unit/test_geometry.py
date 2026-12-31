@@ -7,6 +7,7 @@ from torch import Tensor
 
 from omni_vision.core.geometry import (
     ego_to_image,
+    focal_length,
     invert_rigid,
     project,
     quaternion_matrix,
@@ -125,3 +126,17 @@ def test_project_broadcasts_over_cameras() -> None:
     pixels, depth = project(torch.rand(2, 1, 5, 3), matrices)
     assert pixels.shape == (2, 6, 5, 2)
     assert depth.shape == (2, 6, 5)
+
+
+def test_focal_length_survives_rotation_and_resize() -> None:
+    image = torch.diag(torch.tensor([0.5, 0.5, 1.0, 1.0], dtype=torch.float64))
+    image[1, 2] = -40.0  # cropped at the top
+    matrix = ego_to_image(
+        intrinsics=[[1200.0, 0.0, 800.0], [0.0, 1190.0, 450.0], [0.0, 0.0, 1.0]],
+        ego_from_camera=rigid_transform([0.5, -0.5, 0.4, -0.6], [1.0, 2.0, 1.5]),
+        global_from_ego=rigid_transform([0.9, 0.0, 0.1, 0.3], [600.0, 1600.0, 0.0]),
+        global_from_reference=rigid_transform([0.9, 0.0, 0.1, 0.3], [600.5, 1600.0, 0.0]),
+        image=image,
+    )
+    focal = focal_length(matrix.float().expand(2, 3, 4, 4))
+    torch.testing.assert_close(focal, torch.full((2, 3), 600.0), atol=1e-2, rtol=0)

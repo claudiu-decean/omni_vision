@@ -113,3 +113,33 @@ def test_runs_of_a_pipeline_share_a_tag(wandb_env: pytest.MonkeyPatch, tmp_path:
     wandb_env.setenv(loggers.PIPELINE_ID, "abc")
     log_run_info(logger, {})
     assert logger.logged["run_info"]["pipeline"] == "abc"
+
+
+def test_numbers_are_not_secrets() -> None:
+    cfg = {"num_tokens": 4, "keyframes": [-1, -4], "key_dim": 0.5, "use_keys": True}
+    assert redact(cfg) == cfg
+    assert redact({"tokens": ["a", 1], "key": "5", "auth": {"a": 1}}) == dict.fromkeys(
+        ("tokens", "key", "auth"), MASK
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "api_key",
+        "password",
+        "hf_token",
+        "api_keys",
+        "access_key_id",
+        "apiKeyV2",
+        "secret_key_1",
+        "private_key_id",
+        "token_value",
+        "token_id",
+        "auth",
+        "accessTokenId",
+    ],
+)
+@pytest.mark.parametrize("value", [12345, [123, 4]])
+def test_numeric_secrets_are_masked(name: str, value: Any) -> None:
+    assert redact({name: value}) == {name: MASK}

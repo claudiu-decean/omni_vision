@@ -5,7 +5,10 @@ import torch
 from torch import Tensor, nn
 
 from omni_vision.core.errors import ConfigError, MissingModalityError
+from omni_vision.core.geometry import focal_length
 from omni_vision.core.registry import REGISTRY
+from omni_vision.core.types import ViewGeometry
+from omni_vision.models.bev.base import BevEncoder
 from omni_vision.models.omni import OmniModel, build_model
 from omni_vision.tasks.base import Task
 from tests.doubles import MeanTask
@@ -288,3 +291,117 @@ def test_missing_modality_error_does_not_list_labels_as_modalities() -> None:
     with pytest.raises(MissingModalityError) as exc:
         model({"image": torch.rand(1, 3, 64, 64), "boxes_3d": [], "labels_3d": []})
     assert exc.value.present == ["image"]
+
+
+class SeenBev(BevEncoder):
+    """Keeps what it was called with; its map is the mean image feature of each sample."""
+
+    def __init__(self, in_channels: int, level_strides: tuple[int, ...]) -> None:
+        super().__init__(out_channels=in_channels, bev_size=(4, 6), pc_range=PC_RANGE)
+        self.level_strides = level_strides
+
+    def forward(self, levels: list[Tensor], views: ViewGeometry) -> Tensor:
+        self.seen = levels, views
+        b, n = views.ego2img.shape[:2]
+        mean = levels[0].mean(dim=(2, 3)).view(b, n, -1).mean(1)
+        return mean[:, :, None, None].expand(-1, -1, *self.bev_size)
+
+
+PC_RANGE = (-8.0, -8.0, -3.0, 8.0, 8.0, 5.0)
+
+
+def _bev_cfg(monkeypatch: pytest.MonkeyPatch, cls: type[nn.Module] = SeenBev) -> dict[str, Any]:
+    monkeypatch.setitem(REGISTRY._items["bev_encoder"], "custom", cls)
+    neck = {"name": "fpn", "out_channels": 8}
+    return {**_model_cfg(), "neck": neck, "bev_encoder": {"name": "custom"}}
+
+
+def _multiview(b: int = 2, t: int = 2, n: int = 3) -> dict[str, Tensor]:
+    return {"image": torch.rand(b, t, n, 3, 64, 96), "ego2img": torch.rand(b, t, n, 4, 4)}
+
+
+def test_multiview_images_reach_the_bev_encoder(monkeypatch: pytest.MonkeyPatch) -> None:
+    model = build_model(_bev_cfg(monkeypatch), {}, {}).eval()
+    batch = _multiview()
+    f = model.features(batch)
+    assert f.bev is not None
+    assert f.bev.shape == (2, 8, 4, 6)
+    bev: Any = model.bev_encoder
+    levels, views = bev.seen
+    assert bev.level_strides == (8, 16, 32, 64)
+    assert [tuple(m.shape) for m in levels] == [
+        (6, 8, 8, 12), (6, 8, 4, 6), (6, 8, 2, 3), (6, 8, 1, 2),
+    ]  # fmt: skip
+    assert views.image_size == (64, 96)
+    assert torch.equal(views.ego2img, batch["ego2img"][:, -1])  # the current frame
+    assert torch.equal(views.focal, focal_length(views.ego2img))
+    # Camera 1 of sample 1 is at 1 * 3 + 1 in the flat batch.
+    alone = model.neck(model.encoders["image"](batch["image"][1, -1, 1][None])).levels[0]
+    torch.testing.assert_close(levels[0][4], alone[0], atol=1e-5, rtol=1e-4)
+
+
+def test_image_shape_must_fit_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    single = {"image": torch.rand(2, 3, 64, 96)}
+    detector = build_model(_bev_cfg(monkeypatch), {}, {})
+    with pytest.raises(ValueError, match=r"bev_encoder.*\[B,T,N,3,H,W\].*\[2, 3, 64, 96\]"):
+        detector.features(single)
+    with pytest.raises(ValueError, match=r"no bev_encoder.*\[B,3,H,W\].*\[2, 2, 3, 3, 64, 96\]"):
+        _model().features(_multiview())
+    with pytest.raises(MissingModalityError, match="ego2img"):
+        detector.features({"image": _multiview()["image"]})
+
+
+@pytest.mark.parametrize("shape", [(2, 3, 4, 4), (2, 1, 3, 4, 4), (2, 2, 5, 4, 4), (2, 2, 3, 3, 4)])
+def test_ego2img_must_match_the_images(
+    monkeypatch: pytest.MonkeyPatch, shape: tuple[int, ...]
+) -> None:
+    model = build_model(_bev_cfg(monkeypatch), {}, {})
+    with pytest.raises(ValueError, match=r"ego2img.*\[2, 2, 3, 4, 4\]"):
+        model.features({**_multiview(), "ego2img": torch.rand(shape)})
+
+
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("bev_size", 4), ("bev_size", [4]), ("bev_size", [4.7, 6]),
+        ("pc_range", [0, 0, 0, 1, 1]), ("pc_range", [0, 0, 0, 1, 1, float("inf")]),
+    ],
+)  # fmt: skip
+def test_bev_encoder_base_names_a_bad_setting(setting: str, value: Any) -> None:
+    good: dict[str, Any] = {"out_channels": 8, "bev_size": [4, 6], "pc_range": list(PC_RANGE)}
+    with pytest.raises(ConfigError, match=rf"model\.bev_encoder: .*'{setting}'"):
+        BevEncoder(**{**good, setting: value})
+    assert BevEncoder(**good).bev_size == (4, 6)
+
+
+def test_bev_encoder_contract_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:  # TC16
+    class NoSize(nn.Module):
+        out_channels, pc_range = 8, PC_RANGE
+
+        def __init__(self, **_: Any) -> None:
+            super().__init__()
+
+    with pytest.raises(ConfigError, match=r"model\.bev_encoder: .*'bev_size' is missing"):
+        build_model(_bev_cfg(monkeypatch, NoSize), {}, {})
+
+    class OneNumber(NoSize):
+        bev_size = (4,)
+
+    with pytest.raises(ConfigError, match=r"model\.bev_encoder: .*'bev_size'"):
+        build_model(_bev_cfg(monkeypatch, OneNumber), {}, {})
+
+    class Inverted(NoSize):
+        bev_size, pc_range = (4, 6), (8.0, -8.0, -3.0, -8.0, 8.0, 5.0)
+
+    with pytest.raises(ConfigError, match=r"model\.bev_encoder: .*'pc_range'"):
+        build_model(_bev_cfg(monkeypatch, Inverted), {}, {})
+
+
+def test_a_bev_encoder_needs_a_neck_with_levels(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = {**_bev_cfg(monkeypatch), "neck": {"name": "fpn_lite", "out_channels": 8}}
+    with pytest.raises(ConfigError, match=r"model\.neck: .*'fpn_lite'.*'level_strides' is missing"):
+        build_model(cfg, {}, {})
+    cfg = _bev_cfg(monkeypatch)
+    cfg["encoders"]["lidar"] = {"name": "dummy_lidar", "in_channels": 5, "out_channels": 8}
+    with pytest.raises(ConfigError, match=r"model\.bev_encoder.*lidar"):
+        build_model(cfg, {}, {})

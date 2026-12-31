@@ -10,15 +10,25 @@ from torch import Tensor, nn
 
 from omni_vision.components import build
 from omni_vision.core.contracts import (
+    BEV_ENCODER,
     ENCODER,
     EXTRA_ENCODER,
     IMAGE_ENCODER,
+    MULTILEVEL_NECK,
     NECK,
     TASK,
     check_contract,
 )
 from omni_vision.core.errors import ConfigError, MissingModalityError
-from omni_vision.core.types import IMAGE, LIST_KEYS, Features, ModelOutput
+from omni_vision.core.geometry import focal_length
+from omni_vision.core.types import (
+    EGO2IMG,
+    IMAGE,
+    LIST_KEYS,
+    Features,
+    ModelOutput,
+    ViewGeometry,
+)
 from omni_vision.models.encoders import ModalityEncoder
 from omni_vision.models.select import select_modules
 from omni_vision.tasks.base import Task
@@ -31,13 +41,22 @@ def _present(inputs: Mapping[str, Any]) -> list[str]:
 
 
 class OmniModel(nn.Module):
-    """Encoders -> neck (on the image pyramid) -> fusion (other modalities) -> task heads."""
+    """Encoders -> neck (on the image pyramid) -> fusion (other modalities) -> task heads.
+
+    With a ``bev_encoder``, the images come from several cameras and it follows the neck.
+    """
 
     def __init__(
-        self, encoders: nn.ModuleDict, neck: nn.Module, fusion: nn.Module, tasks: nn.ModuleDict
+        self,
+        encoders: nn.ModuleDict,
+        neck: nn.Module,
+        fusion: nn.Module,
+        tasks: nn.ModuleDict,
+        bev_encoder: nn.Module | None = None,
     ) -> None:
         super().__init__()
         self.encoders, self.neck, self.fusion, self.tasks = encoders, neck, fusion, tasks
+        self.bev_encoder = bev_encoder
         self._frozen: tuple[str, ...] = ()
 
     def freeze(self, names: Sequence[str]) -> None:
@@ -69,12 +88,40 @@ class OmniModel(nn.Module):
             raise ValueError(
                 f"input H,W must be divisible by {STRIDE} (the backbone stride), got {h}x{w}"
             )
+        if self.bev_encoder is not None:
+            return self._bev_features(image, inputs)
+        if image.ndim != 4:
+            raise ValueError(
+                "the model has no bev_encoder, so it needs images [B,3,H,W], "
+                f"got {list(image.shape)}"
+            )
         f: Features = self.neck(self.encoders[IMAGE](image))
         extra = {
             m: enc(inputs[m]) for m, enc in self.encoders.items() if m != IMAGE and m in inputs
         }
         if extra:
             f.dense = self.fusion(f.dense, extra)
+        return f
+
+    def _bev_features(self, image: Tensor, inputs: Mapping[str, Tensor]) -> Features:
+        if image.ndim != 6:
+            raise ValueError(
+                "the model has a bev_encoder, so it needs images [B,T,N,3,H,W], "
+                f"got {list(image.shape)}"
+            )
+        if EGO2IMG not in inputs:
+            raise MissingModalityError("bev_encoder", EGO2IMG, _present(inputs))
+        expected = [*image.shape[:3], 4, 4]
+        if list(inputs[EGO2IMG].shape) != expected:
+            raise ValueError(
+                f"{EGO2IMG} must be [B,T,N,4,4] like the images, {expected}, "
+                f"got {list(inputs[EGO2IMG].shape)}"
+            )
+        current, ego2img = image[:, -1], inputs[EGO2IMG][:, -1]
+        h, w = image.shape[-2:]
+        f: Features = self.neck(self.encoders[IMAGE](current.flatten(0, 1)))
+        f.views = ViewGeometry(ego2img, focal_length(ego2img), (h, w))
+        f.bev = cast(nn.Module, self.bev_encoder)(f.levels, f.views)
         return f
 
     def forward(
@@ -93,6 +140,29 @@ class OmniModel(nn.Module):
 
 def _plain(cfg: Any) -> Any:
     return OmegaConf.to_container(cfg, resolve=True) if isinstance(cfg, DictConfig) else cfg
+
+
+def _build_bev_encoder(
+    model_cfg: Mapping[str, Any], neck: Any, extra: Sequence[str]
+) -> nn.Module | None:
+    cfg = model_cfg.get("bev_encoder")  # older checkpoints have no such key
+    if cfg is None:
+        return None
+    if extra:
+        raise ConfigError(
+            f"model.bev_encoder reads only camera images; remove model.encoders.{extra[0]}"
+        )
+    check_contract(neck, MULTILEVEL_NECK, path="model.neck", name=model_cfg["neck"]["name"])
+    path = "model.bev_encoder"
+    encoder: nn.Module = build(
+        "bev_encoder",
+        cfg,
+        path=path,
+        in_channels=neck.out_channels,
+        level_strides=tuple(neck.level_strides),
+    )
+    check_contract(encoder, BEV_ENCODER, path=path, name=cfg["name"])
+    return encoder
 
 
 def build_model(
@@ -129,6 +199,7 @@ def build_model(
         out_channels=neck.out_channels,
         in_channels={m: e.out_channels for m, e in encoders.items() if m != IMAGE},
     )
+    bev_encoder = _build_bev_encoder(model_cfg, neck, extra=sorted(set(encoders) - {IMAGE}))
     tasks: dict[str, Task] = {}
     for key, tcfg in tasks_cfg.items():
         extra: dict[str, Any] = {
@@ -153,4 +224,4 @@ def build_model(
                 why = " because it has no teacher" if method == "targets" else ""
                 raise ConfigError(f"tasks.{key}: '{tcfg['name']}' must define {method}(){why}")
         tasks[key] = task
-    return OmniModel(nn.ModuleDict(encoders), neck, fusion, nn.ModuleDict(tasks))
+    return OmniModel(nn.ModuleDict(encoders), neck, fusion, nn.ModuleDict(tasks), bev_encoder)

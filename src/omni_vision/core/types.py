@@ -36,9 +36,24 @@ def teacher_key(teacher: str, kind: str) -> str:
 
 
 @dataclass
+class ViewGeometry:
+    """Where the cameras of the current frame look."""
+
+    ego2img: Tensor  # [B,N,4,4]: ego frame at the lidar time -> pixels of the network input
+    focal: Tensor  # [B,N], in pixels of the network input
+    image_size: tuple[int, int]  # H, W
+
+
+@dataclass
 class Features:
-    """What the shared network gives every task head."""
+    """What the shared network gives every task head.
+
+    With several cameras, the image maps have ``B*N`` entries: all cameras of sample 0 first.
+    """
 
     dense: Tensor  # [B, C_n, H/16, W/16]
     summary: Tensor  # [B, C_s]
     pyramid: list[Tensor] = field(default_factory=list)  # backbone stages, strides 4/8/16/32
+    levels: list[Tensor] = field(default_factory=list)  # [B*N, C_n, h, w] at neck.level_strides
+    views: ViewGeometry | None = None
+    bev: Tensor | None = None  # [B, C_b, Hb, Wb]
