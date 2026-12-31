@@ -151,6 +151,8 @@ def test_resume_skips_finished_and_continues_from_last(tmp_path: Path) -> None: 
         proc = _resume(run)
         assert proc.returncode == 1
         assert "still running" in proc.stdout + proc.stderr
+        proc = _run(run, "stages.second.overrides=[]")  # Hydra replaces .hydra/overrides.yaml
+        assert "still running" in proc.stdout + proc.stderr
         (stage,) = _training(tmp_path)
         os.kill(stage, signal.SIGTERM)
         _wait_until(lambda: not _training(tmp_path), seconds=25)
@@ -158,9 +160,8 @@ def test_resume_skips_finished_and_continues_from_last(tmp_path: Path) -> None: 
     last = run / "second/checkpoints/last.ckpt"
     before = torch.load(last, weights_only=True)
     epochs = before["epoch"] + 3
-    proc = _resume(
-        run, "pipeline=tiny", f"stages.second.overrides=['{neck}','trainer.max_epochs={epochs}']"
-    )
+    change = f"stages.second.overrides=['{neck}','trainer.max_epochs={epochs}']"
+    proc = _resume(run, "pipeline=tiny", change)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert (run / "backbone/checkpoints/best.ckpt").stat().st_mtime_ns == backbone
     after = torch.load(last, weights_only=True)
@@ -168,6 +169,10 @@ def test_resume_skips_finished_and_continues_from_last(tmp_path: Path) -> None: 
     assert after["epoch"] == epochs - 1
     assert after["global_step"] == epochs * steps  # counted on, and not from zero
     assert sorted(p.name for p in last.parent.iterdir()) == ["best.ckpt", "last.ckpt"]
+
+    proc = _resume(run)  # with the changes of the resume before it
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "stage 'second' (2/2) is skipped: it is finished" in proc.stdout + proc.stderr
 
 
 @pytest.mark.integration

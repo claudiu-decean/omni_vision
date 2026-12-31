@@ -184,7 +184,7 @@ make train-pipeline ARGS="resume=<pipeline run dir>"
 ```
 Before training, the pipeline composes and validates every stage, checks that references form a chain, checks along the chain that no stage trained on data that a later one validates on (AC1.8, by scene name for nuScenes), and builds the transferred modules without pretrained weights to compare their shapes (AC1.7). For example, two train scenes of mini are val scenes of trainval, so a backbone trained on mini cannot start a detector on trainval. Finding such a mistake after hours of stage 1 would be costly.
 
-`pipeline.json` is replaced atomically after each change. For each stage it holds the status, command, config, run folder, and checkpoint paths and hashes. The config is stored instead of a hash, so that a resume can list what changed. A lock, which the stages inherit, keeps a second pipeline out of the folder, also while a stage is still training after its pipeline was killed. Resuming uses the overrides of the first run plus those of the resume; changing a stage also needs `pipeline=<name>`.
+`pipeline.json` is replaced atomically after each change. For each stage it holds the status, config, folder, and checkpoint paths and hashes. The config, without secrets, is stored instead of a hash, so that a resume can list what changed. The command is not stored; its overrides are in `<stage>/.hydra`. A lock, which the stages inherit, keeps a second pipeline out of the folder, also while a stage is still training after its pipeline was killed. Resuming uses the overrides of the first run plus those of each accepted resume, from `pipeline_overrides.yaml`. Hydra's own copy does not work for this, because a refused start in the same folder replaces it; changing a stage also needs `pipeline=<name>`.
 
 Stages run in their own session, so that stopping reaches every process of a stage. Ctrl-Z therefore suspends only the pipeline, while the stage keeps training. In a script's background job (`cmd &` in `sh`), SIGINT is ignored, and `kill` takes about 30 s.
 
@@ -219,14 +219,14 @@ History is a list of keyframe offsets (`history: [-1]`). Keyframes are 0.5 s apa
 ## Security
 - Stage commands are argument lists run without a shell, so override values cannot inject commands. Values are quoted for Hydra.
 - Checkpoints from other stages load with `weights_only=True`. `_target_` keys stay forbidden.
-- Commands in `pipeline.json` pass through `redact`. Secrets stay in the environment.
+- Configs in `pipeline.json` pass through `redact`, and commands are neither stored nor logged. Overrides are stored as given, by Hydra and in `pipeline_overrides.yaml`, so secrets belong in the environment.
 - STRIDE: inputs are local files and configs. A tampered checkpoint is limited by `weights_only`; an accidental swap between stages is caught by the stored hash.
 - nuScenes data and derived images stay out of the repo. The committed metric reference uses synthetic boxes.
 
 ## Observability
 - Each task's loss components, plus mAP, NDS, the five error terms and per-class AP on each validation epoch.
 - BEV images of predictions and ground truth for N validation samples, drawn with Pillow (no plotting dependency).
-- The pipeline logs the start, end, duration and exact command of each stage. All runs of one pipeline share a tag in the tracker.
+- The pipeline logs the start, end, duration and folder of each stage. All runs of one pipeline share a tag in the tracker.
 
 ## Test approach
 Details are in test-plan.md.

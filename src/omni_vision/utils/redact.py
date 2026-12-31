@@ -7,12 +7,10 @@ from collections.abc import Mapping
 from typing import Any
 
 MASK = "***"
-_SECRET_KEY = re.compile(r"token|key|secret|password", re.IGNORECASE)
-_SECRET_IN_TEXT = re.compile(
-    r"""(\w*(?:token|key|secret|password)\w*['"]?\s*:\s*)('[^']*'|"[^"]*"|[^,}\]]+)""",
-    re.IGNORECASE,
-)
-_URL_CREDENTIALS = re.compile(r"(\w+://)[^/@\s]+@")
+_SENSITIVE = r"token|key|secret|passw|pwd|credential|auth(?!or)"
+_SECRET_KEY = re.compile(_SENSITIVE, re.IGNORECASE)
+_URL_CREDENTIALS = re.compile(r"(\w+://)[^/\s]+@")  # up to the last @
+_URL_SECRET = re.compile(rf"([?&][^=&\s]*(?:{_SENSITIVE})[^=&\s]*=)[^&\s]+", re.IGNORECASE)
 
 
 def redact(cfg: Any) -> Any:
@@ -25,13 +23,5 @@ def redact(cfg: Any) -> Any:
     if isinstance(cfg, (list, tuple)):
         return [redact(v) for v in cfg]
     if isinstance(cfg, str):
-        return _URL_CREDENTIALS.sub(rf"\1{MASK}@", cfg)
+        return _URL_SECRET.sub(rf"\1{MASK}", _URL_CREDENTIALS.sub(rf"\1{MASK}@", cfg))
     return cfg
-
-
-def redact_override(text: str) -> str:
-    """A Hydra override (``key=value``), or any other argument, without its secrets."""
-    key, separator, _ = text.partition("=")
-    if separator and _SECRET_KEY.search(key):
-        return f"{key}={MASK}"
-    return str(redact(_SECRET_IN_TEXT.sub(rf"\1{MASK}", text)))

@@ -256,7 +256,10 @@ def test_stages_get_the_environment_from_before_the_check(
         return {}
 
     monkeypatch.delenv("SET_BY_CHECK", raising=False)
-    hydra_cfg = SimpleNamespace(runtime=SimpleNamespace(output_dir=str(tmp_path)))
+    hydra_cfg = SimpleNamespace(
+        runtime=SimpleNamespace(output_dir=str(tmp_path)),
+        overrides=SimpleNamespace(task=[]),
+    )
     monkeypatch.setattr(cli, "HydraConfig", SimpleNamespace(get=lambda: hydra_cfg))
     monkeypatch.setattr(cli, "load_plan", changes_environment)
     monkeypatch.setattr(cli, "run_pipeline", runs_a_stage)

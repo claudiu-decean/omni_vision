@@ -17,11 +17,11 @@ import hydra
 from hydra.core.hydra_config import HydraConfig
 from omegaconf import DictConfig
 
-from omni_vision.config import CONFIG_DIR
+from omni_vision.config import CONFIG_DIR, compose
 from omni_vision.core.errors import OmniVisionError
 from omni_vision.pipeline.plan import load_plan
 from omni_vision.pipeline.runner import run_pipeline, run_stage
-from omni_vision.pipeline.state import PipelineState, lock, saved_config
+from omni_vision.pipeline.state import PipelineState, lock, pipeline_folder
 from omni_vision.training.loggers import PIPELINE_ID
 
 log = logging.getLogger("omni_vision.pipeline")
@@ -49,17 +49,17 @@ def handle_stop_signals() -> None:
 
 @hydra.main(config_path=str(CONFIG_DIR), config_name="pipeline", version_base="1.3")
 def main(cfg: DictConfig) -> None:
-    out_dir = Path(HydraConfig.get().runtime.output_dir)
+    out_dir = Path(HydraConfig.get().runtime.output_dir).resolve()
     resume = cfg.get("resume")
     handle_stop_signals()
     env = dict(os.environ)  # checking the plan builds trainers, which can change it
     try:
         if resume:
-            out_dir = Path(resume).absolute()
-            cfg = saved_config(out_dir, HydraConfig.get().overrides.task)
+            out_dir = pipeline_folder(resume)
         with lock(out_dir) as held:
-            stages = load_plan(cfg)
             state = PipelineState.load(out_dir) if resume else PipelineState(out_dir)
+            state.overrides.extend(HydraConfig.get().overrides.task)
+            stages = load_plan(compose(state.overrides, "pipeline") if resume else cfg)
             run = partial(run_stage, env={**env, PIPELINE_ID: state.id}, keep_open=(held,))
             for name, ckpt in run_pipeline(stages, out_dir, run, state).items():
                 log.info("%s: %s", name, ckpt)

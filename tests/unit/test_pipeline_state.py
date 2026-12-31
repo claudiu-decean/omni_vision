@@ -12,7 +12,7 @@ import pytest
 from omni_vision.core.errors import ConfigError, StageFailedError
 from omni_vision.pipeline.plan import Stage, load_plan
 from omni_vision.pipeline.runner import run_pipeline, run_stage
-from omni_vision.pipeline.state import STATE, PipelineState, lock, saved_config
+from omni_vision.pipeline.state import STATE, PipelineState, lock, pipeline_folder
 from tests.unit.test_pipeline import _cfg
 from tests.unit.test_pipeline_runner import FakeRunner
 
@@ -62,11 +62,10 @@ def test_the_state_follows_the_stages(tmp_path: Path) -> None:
     assert seen == [["running", "pending"], ["finished", "running"]]
     assert _statuses(tmp_path) == ["finished", "finished"]
     first = _read(tmp_path)["stages"]["backbone"]
-    assert first["folder"] == str(tmp_path / "backbone")
     best = first["checkpoints"]["best"]
-    assert best["path"] == str(tmp_path / "backbone/checkpoints/best.ckpt")
+    assert best["path"] == "backbone/checkpoints/best.ckpt"
     assert len(best["sha256"]) == 64
-    assert [p.name for p in tmp_path.glob("pipeline*")] == [STATE]  # no temporary file is left
+    assert not list(tmp_path.glob("*.tmp"))  # no temporary file is left
 
 
 def test_resume_continues_the_stopped_stage(stopped: Path) -> None:
@@ -146,38 +145,98 @@ def test_a_stage_that_has_started_keeps_its_first_weights(
     assert "seed: 42 -> 7" in caplog.text
 
 
-def test_a_replaced_checkpoint_is_noticed(stopped: Path) -> None:
-    (stopped / "backbone/checkpoints/best.ckpt").write_text("other")
-    with pytest.raises(ConfigError, match=r"best\.ckpt.*changed since stage 'backbone' finished"):
+def test_a_finished_stage_ignores_settings_that_do_not_change_its_result(stopped: Path) -> None:
+    change = ["logger=mlflow", "data.num_workers=2", "run_name=x", "output_dir=y"]
+    quoted = ",".join(f"'{o}'" for o in change)
+    assert list(_resume(stopped, f"stages.backbone.overrides=[{quoted}]").commands) == ["second"]
+
+
+def test_a_finished_stage_notices_another_freeze(stopped: Path) -> None:
+    with pytest.raises(
+        ConfigError, match=r"'backbone' is finished.*\n.*freeze: \[\] -> \['neck'\]"
+    ):
+        _resume(stopped, "stages.backbone.freeze=[neck]")
+
+
+@pytest.mark.parametrize("which", ["best", "last"])
+def test_a_replaced_checkpoint_is_noticed(stopped: Path, which: str) -> None:
+    path = stopped / f"backbone/checkpoints/{which}.ckpt"
+    path.write_text("other")
+    with pytest.raises(ConfigError, match=rf"{which}\.ckpt has changed since stage 'backbone'"):
         _resume(stopped)
+    path.unlink()
+    with pytest.raises(ConfigError, match=rf"{which}\.ckpt of the finished stage .* is missing"):
+        _resume(stopped)
+
+
+def test_a_reused_checkpoint_must_stay_the_same(tiny_ckpt: Path, tmp_path: Path) -> None:
+    out, reuse = tmp_path / "run", f"stages.backbone.ckpt='{tiny_ckpt}'"
+    with pytest.raises(SystemExit):
+        run_pipeline(load_plan(_cfg(reuse)), out, StoppedRunner(fail="second"))
+    assert sorted(_statuses(out)) == ["interrupted", "reused"]
+    assert list(_resume(out, reuse).commands) == ["second"]
+    with tiny_ckpt.open("ab") as file:
+        file.write(b"x")
+    with pytest.raises(ConfigError, match=r"tiny\.ckpt has changed since stage 'backbone'"):
+        _resume(out, reuse)
+
+
+def test_a_moved_folder(stopped: Path) -> None:
+    moved = stopped.with_name("moved")
+    stopped.rename(moved)
+    # Lightning would lose track of best.ckpt and write best-v1.ckpt.
+    with pytest.raises(ConfigError, match=r"'second' was trained in .*move it back"):
+        _resume(moved)
+    for file in (moved / "second/checkpoints").iterdir():
+        file.unlink()
+    assert list(_resume(moved).commands) == ["second"]  # a finished stage can be moved
+
+
+def test_a_changed_config_is_reported_without_a_checkpoint(
+    stopped: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    for file in (stopped / "second/checkpoints").iterdir():
+        file.unlink()
+    caplog.set_level(logging.WARNING, logger="omni_vision.pipeline")
+    _resume(stopped, "stages.second.overrides=['model.neck.out_channels=64','seed=7']")
+    assert "seed: 42 -> 7" in caplog.text
+
+
+@pytest.mark.parametrize("text", ["", "{", "{}", "[]"])
+def test_a_damaged_state_is_reported(tmp_path: Path, text: str) -> None:
+    (tmp_path / STATE).write_text(text)
+    with pytest.raises(ConfigError, match=r"pipeline\.json is damaged"):
+        PipelineState.load(tmp_path)
 
 
 def test_resume_needs_a_pipeline_folder(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match=r"resume: .*no pipeline\.json"):
-        saved_config(tmp_path, [])
+        pipeline_folder(tmp_path)
 
 
-def test_saved_config_uses_the_overrides_of_the_first_run(tmp_path: Path) -> None:
-    (tmp_path / STATE).touch()
-    (tmp_path / ".hydra").mkdir()
-    (tmp_path / ".hydra/overrides.yaml").write_text(
-        "- pipeline=tiny\n- run_name=a\n- stages.second.init.ckpt=last\n"
-    )
-    cfg = saved_config(tmp_path, [f"resume='{tmp_path}'", "run_name=b"])
-    assert cfg.stages.second.init.ckpt == "last"
-    assert cfg.run_name == "b"
-    assert cfg.resume is None
+def test_only_an_accepted_run_saves_its_overrides(stopped: Path) -> None:
+    state = PipelineState.load(stopped)
+    state.overrides = ["pipeline=tiny", "run_name=a"]
+    with pytest.raises(ConfigError):  # a new pipeline in a used folder
+        run_pipeline(load_plan(_cfg()), stopped, FakeRunner(), PipelineState(stopped, ["seed=1"]))
+    assert PipelineState.load(stopped).overrides == []
+    run_pipeline(load_plan(_cfg()), stopped, FakeRunner(), state)
+    assert PipelineState.load(stopped).overrides == ["pipeline=tiny", "run_name=a"]
 
 
 def test_stage_command_without_shell_and_redacted_state(tmp_path: Path) -> None:  # TC49
-    secrets = ("+teachers.dinov3.api_key=abc1", "+teachers.dinov3.x={a: 1, token: abc2, b: 2}")
+    secrets = (
+        "+teachers.dinov3.api_key=abc1",
+        "+teachers.dinov3.x={token: [abc2, abc3], pwd: abc4, my_credentials: abc5, authors: me}",
+        "+teachers.dinov3.a='https://user:p@abc6@host/x?v=1&access_token=abc7&n=2'",
+    )
     stage: Stage = replace(load_plan(_cfg())[0], overrides=("logger=none", *secrets))
     with pytest.raises(StageFailedError):  # recorded before the stage runs
         run_pipeline([stage], tmp_path, FakeRunner(fail="backbone"))
     text = (tmp_path / STATE).read_text()
     assert "abc" not in text
-    assert "+teachers.dinov3.api_key=***" in text
-    assert "+teachers.dinov3.x={a: 1, token: ***, b: 2}" in text
+    assert "https://***@host/x?v=1&access_token=***&n=2" in text
+    assert '"authors": "me"' in text
 
 
 def test_a_folder_is_used_by_one_pipeline_at_a_time(tmp_path: Path) -> None:

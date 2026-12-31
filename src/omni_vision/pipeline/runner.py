@@ -14,8 +14,7 @@ from pathlib import Path
 
 from omni_vision.core.errors import StageFailedError
 from omni_vision.pipeline.plan import Stage
-from omni_vision.pipeline.state import PipelineState, sha256, stage_config
-from omni_vision.utils.redact import redact_override
+from omni_vision.pipeline.state import PipelineState, stage_config
 
 log = logging.getLogger("omni_vision.pipeline")
 
@@ -125,10 +124,14 @@ def run_pipeline(
     configs = {s.name: stage_config(s, by_name) for s in stages if not s.ckpt}
     last: dict[str, Path | None] = {}  # of the stages that are still to be trained
     for stage in stages:  # before the first one starts
-        if stage.ckpt or state.is_finished(stage, configs[stage.name]):
+        if stage.ckpt:
+            state.check_reused(stage)
+            continue
+        if state.is_finished(stage, configs[stage.name]):
             continue
         folder = checkpoint_path(out_dir, stage).parent
         last[stage.name] = state.continue_from(stage, configs[stage.name], folder)
+    state.save_overrides()
     for name, ckpt in last.items():
         if not ckpt:  # the others keep their status until it is their turn
             state.update(name, status="pending")
@@ -136,7 +139,7 @@ def run_pipeline(
         title = f"stage '{stage.name}' ({number}/{len(stages)})"
         if stage.ckpt:
             log.info("%s is skipped: it uses %s", title, stage.ckpt)
-            state.update(stage.name, status="reused", checkpoints={"best": _file(stage.ckpt)})
+            state.update(stage.name, status="reused", checkpoints={"best": state.file(stage.ckpt)})
         elif stage.name not in last:
             log.info("%s is skipped: it is finished", title)
         else:
@@ -144,18 +147,10 @@ def run_pipeline(
             if stage.init:
                 source = checkpoint_path(out_dir, by_name[stage.init.stage], stage.init.ckpt)
             command = stage_command(stage, out_dir / stage.name, source, last[stage.name])
-            state.update(
-                stage.name,
-                command=[redact_override(a) for a in command],
-                config=configs[stage.name],
-                folder=str(out_dir / stage.name),
-            )
+            folder = checkpoint_path(out_dir, stage).parent
+            state.update(stage.name, config=configs[stage.name], folder=str(folder))
             _train(stage, title, command, out_dir, runner, state)
     return {s.name: checkpoint_path(out_dir, s) for s in stages}
-
-
-def _file(path: Path) -> dict[str, str]:
-    return {"path": str(path), "sha256": sha256(path)}
 
 
 def _train(
@@ -185,6 +180,6 @@ def _train(
     if problem:
         state.update(stage.name, status="failed")
         raise StageFailedError(f"stage '{stage.name}' {problem}; later stages were not started")
-    checkpoints = {which: _file(path) for which, path in files.items()}
+    checkpoints = {which: state.file(path) for which, path in files.items()}
     state.update(stage.name, status="finished", checkpoints=checkpoints)
     log.info("%s finished in %.0f s", title, time.monotonic() - start)
