@@ -64,6 +64,17 @@ def ego_to_image(
     return image @ k @ invert_rigid(ego_from_camera) @ ego_from_reference
 
 
+def focal_length(ego2img: Tensor) -> Tensor:
+    """Horizontal focal length in pixels ``[...]`` of ``[..., 4, 4]`` projection matrices.
+
+    The first row is ``fx * right + cx * forward`` and the third is ``forward``, both unit vectors.
+    """
+    right, forward = ego2img[..., 0, :3], ego2img[..., 2, :3]
+    across = right - (right * forward).sum(-1, keepdim=True) * forward
+    focal: Tensor = torch.linalg.vector_norm(across, dim=-1)
+    return focal
+
+
 def project(points: Tensor, ego2img: Tensor) -> tuple[Tensor, Tensor]:
     """Project ``[..., P, 3]`` points with ``[..., 4, 4]`` matrices.
 

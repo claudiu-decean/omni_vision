@@ -7,8 +7,9 @@ from PIL import Image
 
 from omni_vision.components import build
 from omni_vision.core.errors import ConfigError
-from omni_vision.core.geometry import project
+from omni_vision.core.geometry import focal_length, project
 from omni_vision.data.datamodule import collate
+from omni_vision.data.synthetic_multiview import _inside
 from omni_vision.utils.draw import COLORS, box_segments, camera_grid, draw_boxes, draw_sample
 
 BLACK = torch.zeros(3, 64, 128)
@@ -198,3 +199,49 @@ def test_draw_sample_turns_boxes_into_the_history_frame() -> None:
     found = draw_sample(sample, 0)
     different = _pixels(found) != _pixels(expected)
     assert different.any(-1).sum() <= 4  # rounding of line ends
+
+
+def _render_one(ds: Any, box: list[float]) -> Any:
+    label = torch.zeros(1, dtype=torch.long)
+    return ds._render(torch.tensor([box]), label, torch.Generator().manual_seed(0))
+
+
+def test_a_box_across_the_border_is_as_tall_as_its_visible_part() -> None:
+    ds = _ds(image_size=(256, 512))
+    # A long wall that comes closer until it leaves camera 0 on the left.
+    wall = [10.0, 6.0, 1.5, 0.2, 18.0, 2.0, 0.0, 0.0, 0.0]
+    image = _render_one(ds, wall)[0][0]
+    column = (image[:, :, 0].amax(0) > 0.2).nonzero().flatten()
+    _, depth = project(torch.tensor([[1.0, 6.0, 1.5]]), ds.ego2img[0])
+    focal = float(focal_length(ds.ego2img[0]))
+    # The left border of the image sees the wall at y = 6, half an image left of the center.
+    x = 6.0 * focal / 255.5
+    expected = 2.0 * focal / x
+    assert depth[0] < x  # the hidden end is nearer and would be taller
+    assert abs(len(column) - expected) < 0.06 * expected + 2
+
+
+def test_lines_are_cut_at_the_left_and_right_border() -> None:
+    lines = [
+        [-10.5, 0.0, 9.5, 20.0],  # crosses the left border half way
+        [109.5, 40.0, 89.5, 60.0],  # and the right one, drawn from outside
+        [50.0, -30.0, 50.0, 200.0],  # vertical, and never cut at the top
+        [-20.0, 0.0, -5.0, 900.0],  # outside
+        [120.0, 0.0, 101.0, 900.0],
+    ]
+    ends = _inside(torch.tensor(lines), width=100)
+    expected = [[-0.5, 10], [99.5, 50], [50, -30], [9.5, 20], [89.5, 60], [50, 200]]
+    torch.testing.assert_close(ends, torch.tensor(expected))
+
+
+def test_labels_belong_to_the_boxes_that_are_kept() -> None:
+    ds = _ds(num_train=64, max_boxes=6)
+    dropped = 0
+    for i in range(64):
+        g = torch.Generator().manual_seed(ds.seed * 1_000_003 + i)
+        boxes, labels = ds._boxes(g)
+        sample = ds[i]
+        kept = [int((boxes == b).all(1).nonzero()) for b in sample["boxes_3d"]]
+        assert sample["labels_3d"].tolist() == labels[kept].tolist()
+        dropped += len(boxes) - len(kept)
+    assert dropped > 0

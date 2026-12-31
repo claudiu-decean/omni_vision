@@ -40,6 +40,22 @@ SCENE_LENGTH = 4  # every fourth sample starts a scene and has no history
 SIZES = ((1.9, 4.6, 1.7), (0.7, 0.7, 1.8), (2.5, 7.0, 2.8))  # w, l, h of the classes, in turn
 
 
+def _inside(lines: Tensor, width: int) -> Tensor:
+    """End points ``[P, 2]`` of the lines ``[L, 4]``, cut at the left and right image borders.
+
+    Uncut, the part of a near box outside the image would set the height of the part inside.
+    """
+    start, end = lines[:, :2], lines[:, 2:]
+    low, high = -0.5, width - 0.5
+    seen = (torch.maximum(start, end)[:, 0] > low) & (torch.minimum(start, end)[:, 0] < high)
+    start, end = start[seen], end[seen]
+    step = end - start
+    run = torch.where(step[:, 0] == 0, 1.0, step[:, 0])  # a vertical line is not cut
+    cut = [(p[:, 0].clamp(low, high) - start[:, 0]) / run for p in (start, end)]
+    cut[1] = torch.where(step[:, 0] == 0, 1.0, cut[1])
+    return torch.cat([start + t[:, None] * step for t in cut])
+
+
 @register("dataset", "synthetic_multiview")
 class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
     """Each sample is generated from ``(seed, split, index)``, so it is identical every epoch."""
@@ -138,7 +154,9 @@ class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
                     lines = box_segments(halves[half, b], matrix)
                     if not lines:
                         continue
-                    ends = torch.tensor(lines).view(-1, 2)
+                    ends = _inside(torch.tensor(lines), self.w)
+                    if not len(ends):
+                        continue
                     x0, y0 = ends.amin(0).round().long().clamp(min=0).tolist()
                     x1, y1 = (ends.amax(0).round().long() + 1).clamp(min=0).tolist()
                     color = shade * self.colors[labels[b], :, None, None]
