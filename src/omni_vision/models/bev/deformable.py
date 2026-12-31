@@ -29,6 +29,10 @@ class DeformableAttention(nn.Module):
     ) -> None:
         """``num_points`` is per head, level and reference point."""
         super().__init__()
+        counts = {"num_levels": num_levels, "num_references": num_references}
+        for name, count in {**counts, "num_heads": num_heads, "num_points": num_points}.items():
+            if count < 1:
+                raise ConfigError(f"{name} must be at least 1, got {count}")
         if dims % num_heads:
             raise ConfigError(f"{dims} channels cannot be split over num_heads={num_heads}")
         self.shape = (num_heads, num_levels, num_references, num_points)
@@ -66,10 +70,16 @@ class DeformableAttention(nn.Module):
 
         ``reference`` ``[B, Q, R, 2]`` is in input pixels ``(x, y)`` with centers at integers, and
         ``maps`` are ``[B, C, h, w]``. Offsets are in cells of each map. References that are not
-        ``seen`` (``[B, Q, R]``) add nothing, and neither do points outside a map.
+        ``seen`` (``[B, Q, R]``) add nothing, and neither do points outside a map. A query that
+        sees nothing still gets the bias of the output layer, so the caller must drop it.
         """
         b, q, dims = query.shape
-        heads, _, refs, points = self.shape
+        heads, levels, refs, points = self.shape
+        if len(maps) != levels or reference.shape[2] != refs:
+            raise ValueError(
+                f"the attention is built for {levels} maps and {refs} reference points, "
+                f"got {len(maps)} and {reference.shape[2]}"
+            )
         offsets = self.offsets(query).view(b, q, *self.shape, 2)
         weights = self.weights(query).view(b, q, heads, -1).softmax(-1).view(b, q, *self.shape)
         reference = reference.float()
@@ -87,6 +97,7 @@ class DeformableAttention(nn.Module):
             grid = where / torch.tensor([w, h], device=where.device) * 2 - 1
             grid = grid.transpose(1, 2).reshape(b * heads, q, refs * points, 2)
             sampled = nnf.grid_sample(value.float(), grid, align_corners=False)
+            sampled = sampled.to(value.dtype)  # it is kept for the backward pass
             weight = weights[:, :, :, i].reshape(b * heads, 1, q, refs * points)
             out = out + (sampled * weight).sum(-1)
         result: Tensor = self.output(out.view(b, dims, q).transpose(1, 2).to(query.dtype))

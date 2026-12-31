@@ -226,15 +226,15 @@ def test_only_an_accepted_run_saves_its_overrides(stopped: Path) -> None:
 
 def test_stage_command_without_shell_and_redacted_state(tmp_path: Path) -> None:  # TC49
     secrets = (
-        "+teachers.dinov3.api_key=abc1",
-        "+teachers.dinov3.x={token: [abc2, abc3], pwd: abc4, my_credentials: abc5, authors: me}",
-        "+teachers.dinov3.a='https://user:p@abc6@host/x?v=1&access_token=abc7&n=2'",
+        "+teachers.dinov3.api_key=zyx1",
+        "+teachers.dinov3.x={token: [zyx2, zyx3], pwd: zyx4, my_credentials: zyx5, authors: me}",
+        "+teachers.dinov3.a='https://user:p@zyx6@host/x?v=1&access_token=zyx7&n=2'",
     )
     stage: Stage = replace(load_plan(_cfg())[0], overrides=("logger=none", *secrets))
     with pytest.raises(StageFailedError):  # recorded before the stage runs
         run_pipeline([stage], tmp_path, FakeRunner(fail="backbone"))
     text = (tmp_path / STATE).read_text()
-    assert "abc" not in text
+    assert "zyx" not in text  # not hexadecimal, so no random id contains it
     assert "https://***@host/x?v=1&access_token=***&n=2" in text
     assert '"authors": "me"' in text
 

@@ -35,7 +35,11 @@ CASES: dict[str, dict[str, dict[str, Any]]] = {
         "dummy_lidar": {"in_channels": 5, "out_channels": 8},
     },
     "neck": {"fpn_lite": {"out_channels": 16}, "fpn": {"out_channels": 16}},
-    "bev_encoder": {"ipm": BEV},
+    "bev_encoder": {
+        "ipm": BEV,
+        # With its camera embedding, the order matters: see tests/unit/test_bevformer.py.
+        "bevformer_v2": {**BEV, "num_heads": 4, "num_layers": 2, "camera_embedding": False},
+    },
 }
 STRIDES = (8, 16, 32, 64)
 PYRAMID = (4, 8, 16, 32)
@@ -105,6 +109,12 @@ def _bev(name: str) -> Any:
     return _build("bev_encoder", name, in_channels=16, level_strides=STRIDES)
 
 
+def _mix(encoder: Any) -> Tensor:
+    """Random channel weights: after a layer norm, the plain sum over the channels is constant."""
+    generator = torch.Generator().manual_seed(1)
+    return torch.randn(encoder.out_channels, 1, 1, generator=generator)
+
+
 @pytest.mark.parametrize("size", SIZES)
 @pytest.mark.parametrize("name", CASES["bev_encoder"])
 def test_bev_encoder_contract(name: str, size: tuple[int, int]) -> None:
@@ -113,10 +123,13 @@ def test_bev_encoder_contract(name: str, size: tuple[int, int]) -> None:
     levels, views = _inputs(size)
     for level in levels:
         level.requires_grad_()
+    with torch.no_grad():  # some layers start at zero, which stops the gradients behind them
+        for parameter in encoder.parameters():
+            parameter += 0.01 * torch.randn_like(parameter)
     bev = encoder(levels, views)
     assert bev.shape == (2, encoder.out_channels, *encoder.bev_size)
     assert bev.isfinite().all()
-    bev.square().sum().backward()
+    (bev * _mix(encoder)).sum().backward()
     unused = [n for n, p in encoder.named_parameters() if p.grad is None or not p.grad.any()]
     assert not unused
     assert all(level.grad is not None and level.grad.any() for level in levels)
@@ -156,6 +169,7 @@ def test_a_bev_cell_depends_most_on_the_camera_that_sees_it(name: str) -> None:
         level.requires_grad_()
     bev = encoder(levels, views)
     (rows, columns), (x0, y0, z0, x1, y1, z1) = encoder.bev_size, encoder.pc_range
+    cells = (bev * _mix(encoder)).sum(1)
     right = []
     for sample, row, column in itertools.product(range(2), range(rows), range(columns)):
         x, y = x0 + (column + 0.5) * (x1 - x0) / columns, y0 + (row + 0.5) * (y1 - y0) / rows
@@ -165,7 +179,7 @@ def test_a_bev_cell_depends_most_on_the_camera_that_sees_it(name: str) -> None:
         seen = (inside.all(-1) & (depth > 0)).any(-1)
         if seen.sum() != 1:
             continue
-        grads = torch.autograd.grad(bev[sample, :, row, column].sum(), levels, retain_graph=True)
+        grads = torch.autograd.grad(cells[sample, row, column], levels, retain_graph=True)
         per_camera = torch.stack([g.abs().sum((1, 2, 3)) for g in grads]).sum(0)
         right.append(int(per_camera.argmax()) == sample * 3 + int(seen.int().argmax()))
     assert len(right) > 40

@@ -146,3 +146,35 @@ def test_mixed_precision_keeps_the_positions_exact() -> None:
 def test_dimensions_must_divide_into_heads() -> None:
     with pytest.raises(ConfigError, match=r"10.*num_heads.*4"):
         DeformableAttention(10, num_heads=4)
+
+
+@pytest.mark.parametrize("bad", [{"num_points": 0}, {"num_levels": 0}, {"num_heads": 0}])
+def test_every_count_must_be_positive(bad: dict[str, int]) -> None:
+    with pytest.raises(ConfigError, match=next(iter(bad))):
+        DeformableAttention(8, **bad)
+
+
+def test_maps_and_references_must_fit_the_module() -> None:
+    attention, query, reference, maps, _ = _random_case()
+    with pytest.raises(ValueError, match="2 maps and 3 reference points"):
+        attention(query, reference, maps[:1], STRIDES[:1])
+    with pytest.raises(ValueError, match="2 maps and 3 reference points"):
+        attention(query, reference[:, :, :1], maps, STRIDES)
+
+
+def test_only_half_precision_features_are_kept_for_the_backward_pass() -> None:
+    attention, query, reference, maps, _ = _random_case()
+    kept: list[Tensor] = []
+
+    def pack(tensor: Tensor) -> Tensor:
+        kept.append(tensor)
+        return tensor
+
+    with (
+        torch.autograd.graph.saved_tensors_hooks(pack, lambda t: t),
+        torch.autocast("cpu", dtype=torch.bfloat16),
+    ):
+        attention(query, reference, maps, STRIDES)
+    sampled = (2 * 2, 8 // 2, 5, 3 * 4)  # [B * heads, C / heads, Q, R * points]
+    types = {t.dtype for t in kept if t.shape == sampled}
+    assert types == {torch.bfloat16}
