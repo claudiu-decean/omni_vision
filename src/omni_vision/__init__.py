@@ -7,4 +7,4 @@ __all__ = ["__version__"]
 try:
     __version__ = version("omni-vision")
 except PackageNotFoundError:  # pragma: no cover - only when run from a raw checkout
-    __version__ = "0.2.0"
+    __version__ = "0.3.0"
