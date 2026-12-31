@@ -299,7 +299,7 @@ def _check_modules(preview: _Preview, init: StageInit, source: _Preview) -> None
 
 
 def _check_split(target: _Preview, source: _Preview) -> None:
-    if found := [leak for cfg in source.trained_on() for leak in leaks(cfg, target.cfg)]:
+    if found := sorted({x for cfg in source.trained_on() for x in leaks(cfg, target.cfg)}):
         more = f" and {len(found) - 5} more" if len(found) > 5 else ""
         raise ConfigError(
             f"stages.{target.stage.name} validates on data that stage '{source.stage.name}' may "
