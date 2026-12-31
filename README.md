@@ -42,7 +42,7 @@ Useful overrides, passed as `make train-poc ARGS="..."`:
 | Resume a run | `ckpt_path=<run dir>/checkpoints/last.ckpt`, with the same `freeze` |
 | Start from another run's backbone | `init.ckpt=<run dir>/checkpoints/best.ckpt` (other modules: `"init.modules=[encoders.image,neck]"`) |
 | Keep modules fixed | `"freeze=[encoders.image]"` |
-| Train in stages (`configs/pipeline/`) | `make train-pipeline ARGS="pipeline=tiny"`; reuse a backbone with `stages.backbone.ckpt=<path>` |
+| Train in stages (`configs/pipeline/`) | `make train-pipeline ARGS="pipeline=tiny"`; reuse a backbone with `stages.backbone.ckpt=<path>`; continue a stopped pipeline with `resume=<run dir>` |
 | Use W&B, or no tracker | `logger=wandb` (needs the `wandb` extra) or `logger=none` |
 
 **Faster training:** run the teachers once and reuse their features. This trains without

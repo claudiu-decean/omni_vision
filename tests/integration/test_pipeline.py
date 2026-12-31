@@ -1,6 +1,7 @@
 """The real pipeline command with two tiny stages."""
 
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -11,6 +12,7 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import mlflow
 import pytest
 import torch
 
@@ -30,6 +32,7 @@ def _run(out: Path, *overrides: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        cwd=out.parent,  # MLflow writes its artifacts there
     )
 
 
@@ -78,16 +81,18 @@ def _training(folder: Path) -> list[int]:
 
 
 @contextlib.contextmanager
-def _long_run(tmp_path: Path, *overrides: str) -> Iterator[subprocess.Popen[bytes]]:
-    """A pipeline that is training its first stage and would not end by itself."""
+def _long_run(
+    tmp_path: Path, *overrides: str, stage: str = "backbone"
+) -> Iterator[subprocess.Popen[bytes]]:
+    """A pipeline that is training ``stage`` and would not end by itself."""
     settings = ",".join(f"'{o}'" for o in ("trainer.max_epochs=100000", *overrides))
-    long = f"stages.backbone.overrides=[{settings}]"
+    long = f"stages.{stage}.overrides=[{settings}]"
     with (tmp_path / "log").open("w") as log:
         process = subprocess.Popen(  # noqa: S603 - fixed argv, our own module
             [*COMMAND, f"hydra.run.dir='{tmp_path / 'run'}'", long], stdout=log, stderr=log
         )
         try:
-            saved = tmp_path / "run/backbone/checkpoints/last.ckpt"
+            saved = tmp_path / "run" / stage / "checkpoints/last.ckpt"
             _wait_until(lambda: saved.exists() or process.poll() is not None)
             assert process.poll() is None, (tmp_path / "log").read_text()
             yield process
@@ -125,3 +130,58 @@ def test_a_stage_that_is_stopped_does_not_count_as_finished(tmp_path: Path) -> N
         assert process.wait(timeout=25) == 1
     assert "stage 'backbone' failed with exit code 143" in (tmp_path / "log").read_text()
     assert not (tmp_path / "run" / "second").exists()
+
+
+def _resume(run: Path, *overrides: str) -> subprocess.CompletedProcess[str]:
+    """The pipeline itself comes from the folder; changing a stage needs ``pipeline=<name>``."""
+    return subprocess.run(  # noqa: S603 - fixed argv, our own module
+        [*COMMAND[:-1], f"resume='{run}'", f"hydra.run.dir='{run.parent / 'log2'}'", *overrides],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.integration
+def test_resume_skips_finished_and_continues_from_last(tmp_path: Path) -> None:  # TC8
+    run, neck = tmp_path / "run", "model.neck.out_channels=64"
+    with _long_run(tmp_path, neck, stage="second") as process:
+        process.kill()  # the pipeline cannot stop its stage, which keeps training
+        process.wait(timeout=25)
+        proc = _resume(run)
+        assert proc.returncode == 1
+        assert "still running" in proc.stdout + proc.stderr
+        (stage,) = _training(tmp_path)
+        os.kill(stage, signal.SIGTERM)
+        _wait_until(lambda: not _training(tmp_path), seconds=25)
+    backbone = (run / "backbone/checkpoints/best.ckpt").stat().st_mtime_ns
+    last = run / "second/checkpoints/last.ckpt"
+    before = torch.load(last, weights_only=True)
+    epochs = before["epoch"] + 3
+    proc = _resume(
+        run, "pipeline=tiny", f"stages.second.overrides=['{neck}','trainer.max_epochs={epochs}']"
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert (run / "backbone/checkpoints/best.ckpt").stat().st_mtime_ns == backbone
+    after = torch.load(last, weights_only=True)
+    steps = before["global_step"] // (before["epoch"] + 1)
+    assert after["epoch"] == epochs - 1
+    assert after["global_step"] == epochs * steps  # counted on, and not from zero
+    assert sorted(p.name for p in last.parent.iterdir()) == ["best.ckpt", "last.ckpt"]
+
+
+@pytest.mark.integration
+def test_pipeline_state_file_and_shared_run_tag(tmp_path: Path) -> None:  # TC52
+    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    track = f"'logger=mlflow','logger.tracking_uri=\\'{uri}\\'','logger.log_model=false'"
+    proc = _run(
+        tmp_path / "run",
+        f"stages.backbone.overrides=[{track}]",
+        f"stages.second.overrides=[{track}]",
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    state = json.loads((tmp_path / "run/pipeline.json").read_text())
+    assert [s["status"] for s in state["stages"].values()] == ["finished", "finished"]
+    client = mlflow.MlflowClient(tracking_uri=uri)
+    ids = [e.experiment_id for e in client.search_experiments()]
+    assert [r.data.tags["pipeline"] for r in client.search_runs(ids)] == [state["id"]] * 2

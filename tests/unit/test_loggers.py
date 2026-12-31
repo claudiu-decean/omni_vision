@@ -104,3 +104,12 @@ def test_git_sha_outside_a_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
     assert re.fullmatch(r"[0-9a-f]{40}(-dirty)?", git_sha())
     monkeypatch.setattr("shutil.which", lambda _: None)
     assert git_sha() == "unknown"
+
+
+def test_runs_of_a_pipeline_share_a_tag(wandb_env: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    logger: Any = build_logger(WANDB, tmp_path, run_name="r")
+    log_run_info(logger, {})
+    assert "pipeline" not in logger.logged["run_info"]
+    wandb_env.setenv(loggers.PIPELINE_ID, "abc")
+    log_run_info(logger, {})
+    assert logger.logged["run_info"]["pipeline"] == "abc"

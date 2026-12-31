@@ -27,8 +27,10 @@
 | 2026-12-30 | PR review #55 | approved | Two rounds by a separate reviewer agent. It found missing tests for several modules at once and an unsafe resume with another `freeze`, both fixed before the merge |
 | 2026-12-31 | PR review #56 | approved | Two rounds by a separate reviewer agent. It found a validation leak between image folder splits with different seeds, unchecked task heads and impossible hand-overs, all fixed before the merge; the rest is T4.1b |
 | 2026-12-31 | PR review #57 | approved | Two rounds by a separate reviewer agent. It found a test that needed local data (CI was red) and a data record that was lost when resuming with other data, both fixed before the merge |
+| 2026-12-31 | PR review #58 | approved | Two rounds by a separate reviewer agent. It found that a stopped stage counted as finished, that a DDP rank could keep running and that a used run folder handed over its old checkpoint, all fixed before the merge; the small rest is in the next PR |
 
 ## Decisions
+- 2026-12-31: While building the detector, stages start from the existing SigLIP2 checkpoint (requested by @claudiu-decean). It was trained with `val_split=last`, so the detector uses that split too, and its scores are not comparable with the official one. The full pipeline (T11) distills from DINOv3 and SigLIP2 on the official split.
 - 2026-12-30: Every PR needs a review by a separate agent before it merges (requested by @claudiu-decean; software_factory #17).
 - 2026-12-30: The image encoder contract fixes the strides at 4, 8, 16 and 32. `timm_image` now takes the last four stages of a backbone: `resnet18` also has a stride-2 stage, so the fixed indices 0–3 would have fed the neck the wrong maps without an error. ConvNeXt is unaffected.
 - 2026-12-30: BEVFormer v2, not v1 (requested by @claudiu-decean).

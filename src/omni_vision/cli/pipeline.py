@@ -1,7 +1,7 @@
 """Train in stages: ``python -m omni_vision.cli.pipeline pipeline=<name> [key=value ...]``.
 
 Each stage is a normal training run in ``<run dir>/<stage>``. The whole plan is checked before
-the first stage starts.
+the first stage starts. ``resume=<run dir>`` continues a pipeline that was stopped or failed.
 """
 
 from __future__ import annotations
@@ -21,10 +21,13 @@ from omni_vision.config import CONFIG_DIR
 from omni_vision.core.errors import OmniVisionError
 from omni_vision.pipeline.plan import load_plan
 from omni_vision.pipeline.runner import run_pipeline, run_stage
+from omni_vision.pipeline.state import PipelineState, lock, saved_config
+from omni_vision.training.loggers import PIPELINE_ID
 
 log = logging.getLogger("omni_vision.pipeline")
 
-STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)  # Ctrl-C, kill, closed terminal
+# Ctrl-C, kill, closed terminal, Ctrl-\
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
 
 
 def handle_stop_signals() -> None:
@@ -47,12 +50,19 @@ def handle_stop_signals() -> None:
 @hydra.main(config_path=str(CONFIG_DIR), config_name="pipeline", version_base="1.3")
 def main(cfg: DictConfig) -> None:
     out_dir = Path(HydraConfig.get().runtime.output_dir)
+    resume = cfg.get("resume")
     handle_stop_signals()
     env = dict(os.environ)  # checking the plan builds trainers, which can change it
     try:
-        stages = load_plan(cfg)
-        for name, ckpt in run_pipeline(stages, out_dir, partial(run_stage, env=env)).items():
-            log.info("%s: %s", name, ckpt)
+        if resume:
+            out_dir = Path(resume).absolute()
+            cfg = saved_config(out_dir, HydraConfig.get().overrides.task)
+        with lock(out_dir) as held:
+            stages = load_plan(cfg)
+            state = PipelineState.load(out_dir) if resume else PipelineState(out_dir)
+            run = partial(run_stage, env={**env, PIPELINE_ID: state.id}, keep_open=(held,))
+            for name, ckpt in run_pipeline(stages, out_dir, run, state).items():
+                log.info("%s: %s", name, ckpt)
     except OmniVisionError as err:
         log.error("%s", err)
         sys.exit(1)

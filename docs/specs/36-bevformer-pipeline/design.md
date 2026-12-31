@@ -184,7 +184,9 @@ make train-pipeline ARGS="resume=<pipeline run dir>"
 ```
 Before training, the pipeline composes and validates every stage, checks that references form a chain, checks along the chain that no stage trained on data that a later one validates on (AC1.8, by scene name for nuScenes), and builds the transferred modules without pretrained weights to compare their shapes (AC1.7). For example, two train scenes of mini are val scenes of trainval, so a backbone trained on mini cannot start a detector on trainval. Finding such a mistake after hours of stage 1 would be costly.
 
-`pipeline.json` is replaced atomically after each change. For each stage it holds the status, command, config hash, run folder, and checkpoint path and hash.
+`pipeline.json` is replaced atomically after each change. For each stage it holds the status, command, config, run folder, and checkpoint paths and hashes. The config is stored instead of a hash, so that a resume can list what changed. A lock, which the stages inherit, keeps a second pipeline out of the folder, also while a stage is still training after its pipeline was killed. Resuming uses the overrides of the first run plus those of the resume; changing a stage also needs `pipeline=<name>`.
+
+Stages run in their own session, so that stopping reaches every process of a stage. Ctrl-Z therefore suspends only the pipeline, while the stage keeps training. In a script's background job (`cmd &` in `sh`), SIGINT is ignored, and `kill` takes about 30 s.
 
 ### D7. Model sizes
 | Config | Image | BEV grid | Encoder / decoder layers | Queries | History | For |
@@ -211,7 +213,8 @@ History is a list of keyframe offsets (`history: [-1]`). Keyframes are 0.5 s apa
 | Start of a scene | `history_valid=false`; the current BEV fills the slot (AC3.5) |
 | Frozen encoder with a perspective task | Warning (AC4.3) |
 | Non-finite matching cost | `FloatingPointError` from the existing guard, instead of a scipy error |
-| Ctrl-C | The child process is stopped, and the stage is marked interrupted |
+| Resume with another `init` for a stage that has started | `ConfigError`; other changes to it give a warning |
+| Ctrl-C, `kill`, closed terminal | Every process of the stage is stopped, and the stage is marked interrupted |
 
 ## Security
 - Stage commands are argument lists run without a shell, so override values cannot inject commands. Values are quoted for Hydra.

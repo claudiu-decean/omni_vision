@@ -13,8 +13,8 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC5 | AC1.3 | unit | test_unfrozen_encoder_trains_with_backbone_lr | tests/unit/test_freeze.py | green |
 | TC6 | AC1.1 | unit | test_init_loads_only_named_modules_and_prefers_ema | tests/unit/test_init_from.py | green |
 | TC7 | AC1.4 | unit | test_existing_ckpt_skips_stage | tests/unit/test_pipeline_runner.py | green |
-| TC8 | AC1.5 | integration | test_resume_skips_finished_and_continues_from_last | tests/integration/test_pipeline.py | planned |
-| TC9 | AC1.5 | unit | test_resume_with_changed_config_lists_differences | tests/unit/test_pipeline.py | planned |
+| TC8 | AC1.5 | integration | test_resume_skips_finished_and_continues_from_last | tests/integration/test_pipeline.py | green |
+| TC9 | AC1.5 | unit | test_resume_with_changed_config_lists_differences | tests/unit/test_pipeline_state.py | green |
 | TC10 | AC1.6 | unit | test_failed_stage_stops_pipeline_and_is_named | tests/unit/test_pipeline_runner.py | green |
 | TC11 | AC1.7 | unit | test_bad_reference_cycle_or_module_fails_before_training | tests/unit/test_pipeline.py | green |
 | TC12 | AC1.7 | unit | test_shape_mismatch_between_stages_fails_before_training | tests/unit/test_pipeline.py | green |
@@ -53,10 +53,10 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC46 | AC6.1 | e2e (manual) | full pipeline on the M6, 1 epoch per stage, both modes | evidence in status.md | planned |
 | TC47 | AC6.2 | e2e (manual) | overfit 10 nuScenes samples to mAP ≥ 0.5 | evidence in status.md | planned |
 | TC48 | NFR numerics | unit | test_geometry_stays_float32_under_autocast | tests/unit/test_geometry.py | green |
-| TC49 | NFR security | unit | test_stage_command_without_shell_and_redacted_state | tests/unit/test_pipeline.py | planned |
+| TC49 | NFR security | unit | test_stage_command_without_shell_and_redacted_state | tests/unit/test_pipeline_state.py | green |
 | TC50 | NFR perf-CI | CI | `ci` job under 5 minutes | .github/workflows/ci.yml | planned |
 | TC51 | NFR perf-train, memory | manual | step time and peak memory, both modes, on the M6 | evidence in status.md | planned |
-| TC52 | NFR observability | integration | test_pipeline_state_file_and_shared_run_tag | tests/integration/test_pipeline.py | planned |
+| TC52 | NFR observability | integration | test_pipeline_state_file_and_shared_run_tag | tests/integration/test_pipeline.py | green |
 
 ## Fixtures and test data
 - `fake_nuscenes`, extended with ego poses, intrinsics, annotations and one empty sample. Existing tests must still pass with it.
