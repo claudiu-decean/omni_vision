@@ -32,8 +32,11 @@
 | 2026-12-31 | PR review #62 | approved | Two rounds by a separate reviewer agent. The geometry was right in every case it tried; it found that numeric secrets under some names were no longer masked, fixed before the merge |
 | 2026-12-31 | Build T5.3 (#41) | green | `ipm` with the calibration of a real mini sample at 448x800: CPU and MPS differ by at most 4e-6, 0.06 s per training step; 85% of the points are seen by one camera, 13% by two or more, 2% by none |
 | 2026-12-31 | PR review #63 | approved | One round by a separate reviewer agent, which matched the lookup against its own implementation. Its findings on the contract suite are fixed in the T5.4 PR |
+| 2026-12-31 | PR review #64 | approved | One round by a separate reviewer agent, which matched the attention against its own implementation. It showed that the contract suite refused a correct BEVFormer-like encoder and that half of the attention memory can be saved; both are fixed in the T5.5 PR |
+| 2026-12-31 | Build T5.5 (#41) | green | `bevformer_v2` with the calibration of a real mini sample at 448x800, 50x50 cells and 3 layers: CPU and MPS differ by at most 4e-6, 0.10 s per training step; a camera sees 15-25% of the cells. After 640 steps on synthetic scenes with a one-layer head, `ipm` finds 97% and `bevformer_v2` 96% of the boxes of unseen samples to within 1.5 cells (16-19% with a mirrored or transposed map) |
 
 ## Decisions
+- 2026-12-31: `bevformer_v2` has no camera embedding, unlike the reference, so that the order of the cameras does not matter.
 - 2026-12-31: While building the detector, stages start from the existing SigLIP2 checkpoint (requested by @claudiu-decean). It was trained with `val_split=last`, so the detector uses that split too, and its scores are not comparable with the official one. The full pipeline (T11) distills from DINOv3 and SigLIP2 on the official split.
 - 2026-12-30: Every PR needs a review by a separate agent before it merges (requested by @claudiu-decean; software_factory #17).
 - 2026-12-30: The image encoder contract fixes the strides at 4, 8, 16 and 32. `timm_image` now takes the last four stages of a backbone: `resnet18` also has a stride-2 stage, so the fixed indices 0–3 would have fed the neck the wrong maps without an error. ConvNeXt is unaffected.

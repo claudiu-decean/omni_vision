@@ -1,0 +1,124 @@
+from typing import Any
+
+import pytest
+import torch
+from torch import Tensor
+
+from omni_vision.components import build
+from omni_vision.core.errors import ConfigError
+from omni_vision.core.geometry import focal_length, project
+from omni_vision.core.types import ViewGeometry
+from omni_vision.models.bev.bevformer import CameraAttention, SeenQueries
+from omni_vision.models.bev.sampling import cell_centers, is_seen
+
+RANGE = [-20.0, -12.0, -2.0, 20.0, 12.0, 4.0]
+SIZE = (64, 128)
+STRIDES = (8, 16)
+
+
+def _encoder(**kw: Any) -> Any:
+    torch.manual_seed(0)
+    cfg = {"name": "bevformer_v2", "out_channels": 8, "bev_size": [6, 10], "pc_range": RANGE}
+    small = {"num_heads": 2, "num_layers": 1, **kw}
+    return build("bev_encoder", {**cfg, **small}, in_channels=8, level_strides=STRIDES)
+
+
+def _inputs(b: int = 2) -> tuple[list[Tensor], ViewGeometry]:
+    ego2img = build("dataset", {"name": "synthetic_multiview", "image_size": SIZE}).ego2img
+    ego2img = ego2img.expand(b, 3, 4, 4)
+    levels = [torch.rand(b * 3, 8, SIZE[0] // s, SIZE[1] // s) for s in STRIDES]
+    return levels, ViewGeometry(ego2img, focal_length(ego2img), SIZE)
+
+
+def test_packing_the_seen_queries_changes_nothing() -> None:
+    """Against running every query on every camera and averaging the cameras that see it."""
+    torch.manual_seed(0)
+    levels, views = _inputs()
+    views.ego2img = views.ego2img[:, [0, 1, 1]]  # nobody looks to the third side
+    points = cell_centers((6, 10), RANGE, 4)
+    attention = CameraAttention(8, num_levels=2, num_heights=4, num_heads=2, num_points=2)
+    for parameter in attention.parameters():
+        torch.nn.init.normal_(parameter, std=0.3)
+    query = torch.randn(2, 60, 8)
+    out = attention(query, levels, STRIDES, SeenQueries.find(points, views))
+
+    pixels, depth = project(points.flatten(0, 2), views.ego2img)
+    seen = is_seen(pixels, depth, SIZE).view(2, 3, 60, 4)
+    expected = torch.zeros(2, 60, 8)
+    for camera in range(3):
+        maps = [m.view(2, 3, *m.shape[1:])[:, camera] for m in levels]
+        reference = pixels[:, camera].reshape(2, 60, 4, 2)
+        one = attention.attention(query, reference, maps, STRIDES, seen[:, camera])
+        expected += one * seen[:, camera].any(-1, keepdim=True)
+    count = seen.any(-1).sum(1)
+    assert set(count.flatten().tolist()) >= {0, 1, 2}
+    torch.testing.assert_close(out, expected / count.clamp(min=1)[..., None], atol=1e-5, rtol=1e-4)
+    assert not out[count == 0].any()  # not even the bias of the output layer
+
+
+def test_only_as_many_queries_as_the_busiest_camera_sees_are_kept() -> None:
+    _, views = _inputs()
+    points = cell_centers((6, 10), RANGE, 4)
+    pixels, depth = project(points.flatten(0, 2), views.ego2img)
+    hits = is_seen(pixels, depth, SIZE).view(6, 60, 4).any(-1).sum(1)
+    found = SeenQueries.find(points, views)
+    assert found.index.shape == (6, int(hits.max()))
+    assert hits.max() < 60
+
+
+def test_no_camera_sees_anything() -> None:
+    levels, views = _inputs()
+    views.ego2img = views.ego2img.clone()
+    views.ego2img[..., 2, 3] = -1000  # everything is behind the cameras
+    bev = _encoder()(levels, views)
+    bev.sum().backward()
+    assert bev.isfinite().all()
+
+
+def test_cells_attend_to_their_neighbors_in_the_map() -> None:
+    levels, views = _inputs(1)
+    encoder = _encoder().eval()  # its two heads start by looking 1 to 4 cells left and right
+    grads = torch.autograd.grad(encoder(levels, views)[0, 0, 2, 4], encoder.queries)[0]
+    size = grads.abs().sum(1).view(6, 10)
+    cells = (size > 1e-4 * size.max()).nonzero().tolist()
+    assert cells == [[2, column] for column in range(9)]
+
+
+def test_the_position_steers_both_attentions() -> None:
+    levels, views = _inputs()
+    for part in ("between_cells", "cameras.attention"):
+        encoder = _encoder().eval()
+        torch.nn.init.normal_(encoder.layers[0].get_submodule(part).weights.weight)
+        before = encoder(levels, views)
+        torch.nn.init.zeros_(encoder.rows)
+        assert not torch.allclose(encoder(levels, views), before), part
+
+
+def test_every_part_of_a_layer_has_an_effect() -> None:
+    levels, views = _inputs()
+    parts = ["queries", "rows", "columns", "level_embedding", "layers.1.between_cells.value.weight"]
+    parts += ["layers.0.cameras.attention.value.weight", "layers.1.feed_forward.0.weight"]
+    for name in parts:
+        # The offsets and weights start at zero, so a position has no effect without this.
+        changed = _encoder(num_layers=2).eval()
+        for layer in changed.layers:
+            torch.nn.init.normal_(layer.between_cells.weights.weight)
+        reference = changed(levels, views)
+        with torch.no_grad():
+            changed.get_parameter(name).add_(torch.randn_like(changed.get_parameter(name)))
+        assert not torch.allclose(changed(levels, views), reference), name
+
+
+def test_dropout_is_active_only_in_training() -> None:
+    levels, views = _inputs()
+    encoder = _encoder(dropout=0.5)
+    encoder.layers[0].feed_forward.eval()  # it has its own dropout
+    assert not torch.equal(encoder(levels, views), encoder(levels, views))
+    encoder.eval()
+    assert torch.equal(encoder(levels, views), encoder(levels, views))
+
+
+@pytest.mark.parametrize("bad", [{"num_layers": 0}, {"num_heights": 0}, {"out_channels": 7}])
+def test_impossible_settings_are_named(bad: dict[str, int]) -> None:
+    with pytest.raises(ConfigError, match=next(iter(bad))):
+        _encoder(**bad)

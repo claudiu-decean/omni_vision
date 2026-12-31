@@ -20,7 +20,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC12 | AC1.7 | unit | test_shape_mismatch_between_stages_fails_before_training | tests/unit/test_pipeline.py | green |
 | TC13 | AC1.8 | unit | test_different_val_splits_fail_before_training | tests/unit/test_pipeline.py | green |
 | TC14 | AC2.1 | integration | test_swapping_bev_encoder_in_config_trains | tests/integration/test_detector_train.py | planned |
-| TC15 | AC2.2 | contract | test_every_component_has_a_case, test_neck_contract, test_bev_encoder_contract | tests/contracts/ | green for the groups so far |
+| TC15 | AC2.2 | contract | test_every_component_has_a_case, test_neck_contract, test_bev_encoder_contract | tests/contracts/ | green for the groups up to T5 |
 | TC16 | AC2.3 | unit | test_contract_violation_names_config_path_and_attribute, test_neck_contract_violation_names_config_path, test_task_contract_violation_names_config_path | tests/unit/test_omni_model.py | green |
 | TC17 | AC2.4 | unit | test_non_timm_encoder_builds_and_runs, test_resnet18_backbone_builds_and_runs, test_reported_channels_and_strides_match_the_maps | tests/unit/test_omni_model.py, tests/unit/test_backbone.py | green |
 | TC18 | AC2.5 | integration | test_removing_perspective_task_drops_head_and_loss | tests/integration/test_detector_train.py | planned |
