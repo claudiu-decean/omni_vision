@@ -18,6 +18,8 @@ from omni_vision.utils.redact import redact
 
 log = logging.getLogger("omni_vision.loggers")
 
+LOGGERS = ("mlflow", "none", "wandb")
+NO_WANDB = "logger=wandb needs the `wandb` extra: `uv sync --extra <torch variant> --extra wandb`"
 VERSIONED = ("omni-vision", "torch", "lightning", "timm", "transformers")
 
 
@@ -51,20 +53,23 @@ def _wandb(cfg: Mapping[str, Any], out_dir: Path, run_name: str) -> Logger:
             offline=offline,
         )
     except ModuleNotFoundError as err:
-        raise ConfigError(
-            "logger=wandb needs the `wandb` extra: `uv sync --extra <torch variant> --extra wandb`"
-        ) from err
+        raise ConfigError(NO_WANDB) from err
+
+
+def check_logger(cfg: Mapping[str, Any]) -> None:
+    name = cfg.get("name", "none")
+    if name not in LOGGERS:
+        raise ConfigError(f"logger '{name}' is not supported. Available: {', '.join(LOGGERS)}")
 
 
 def build_logger(cfg: Mapping[str, Any], out_dir: Path, run_name: str) -> Logger | Literal[False]:
+    check_logger(cfg)
     name = cfg.get("name", "none")
     if name == "none":
         return False
     if name == "mlflow":
         return _mlflow(cfg, run_name)
-    if name == "wandb":
-        return _wandb(cfg, out_dir, run_name)
-    raise ConfigError(f"logger '{name}' is not supported. Available: mlflow, none, wandb")
+    return _wandb(cfg, out_dir, run_name)
 
 
 def git_sha() -> str:

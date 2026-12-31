@@ -99,6 +99,29 @@ def test_only_stages_that_are_needed_are_kept(tiny_ckpt: Path) -> None:
     assert [s.name for s in load_plan(cfg)] == ["second", "third"]
     with pytest.raises(ConfigError, match="nothing to train"):
         load_plan(_cfg(f"stages.second.ckpt='{tiny_ckpt}'"))
+    # `second` only leads to `third`, and `backbone` only to `second`.
+    third = {**third, "ckpt": str(tiny_ckpt)}
+    assert [s.name for s in load_plan(_cfg(third=third, other={}))] == ["third", "other"]
+
+
+def test_stages_and_lists_may_be_references() -> None:
+    cfg = _cfg(backbone={"overrides": ["seed=5"]})
+    OmegaConf.set_struct(cfg, False)
+    cfg.shared, cfg.common = cfg.common, "${shared}"
+    cfg.stages["copy"] = "${stages.backbone}"
+    cfg.stages["same"] = {"overrides": "${stages.backbone.overrides}"}
+    backbone, _, copy, same = load_plan(cfg)
+    assert backbone.overrides == copy.overrides == same.overrides
+    assert copy.overrides[-1] == "seed=5"
+    cfg.stages[1] = {}
+    assert [stage.name for stage in load_plan(cfg)][-1] == "1"
+    cfg.common = "${nope}"
+    with pytest.raises(ConfigError, match=r"common.*nope"):
+        load_plan(cfg)
+    cfg.common = []
+    cfg.stages["bad"] = "${stages.nope}"
+    with pytest.raises(ConfigError, match=r"stages\.bad"):
+        load_plan(cfg)
 
 
 def test_overrides_may_refer_to_the_training_config() -> None:
@@ -117,14 +140,19 @@ def test_common_must_be_a_list() -> None:
         load_plan(_cfg("common='trainer=cpu'"))
 
 
-def test_an_experiment_cannot_set_what_the_pipeline_sets(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("key", "value"), [("freeze", ["neck"]), ("init.ckpt", "a.ckpt"), ("ckpt_path", "a.ckpt")]
+)
+def test_an_experiment_cannot_set_what_the_pipeline_sets(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: Any
+) -> None:
     def composed(overrides: list[str]) -> DictConfig:
         cfg = compose(overrides)
-        cfg.freeze = ["neck"]  # as an experiment file could
+        OmegaConf.update(cfg, key, value)  # as an experiment file could
         return cfg
 
     monkeypatch.setattr("omni_vision.pipeline.plan.compose", composed)
-    with pytest.raises(ConfigError, match=r"stages\.backbone.*freeze"):
+    with pytest.raises(ConfigError, match=r"stages\.backbone: the training config sets freeze"):
         load_plan(_cfg())
 
 
@@ -144,6 +172,142 @@ def test_shapes_of_task_heads_are_compared(tiny_ckpt: Path) -> None:
     load_plan(_cfg(reuse, second={"overrides": tiny, "init": init}))
     with pytest.raises(ConfigError, match=rf"(?s)second\.init\.modules: '{HEAD}'.*size mismatch"):
         load_plan(_cfg(reuse, second={**other, "overrides": [*tiny, f"{HEAD}.hidden_dim=64"]}))
+
+
+def test_a_head_is_not_copied_to_another_teacher(tiny_ckpt: Path) -> None:
+    init = {**INIT, "modules": [HEAD]}
+    other = {"overrides": ["teachers.dinov3.seed=3"], "init": init}
+    with pytest.raises(ConfigError, match=rf"second\.init\.modules: '{HEAD}' distills another"):
+        load_plan(_cfg(second=other))
+    with pytest.raises(ConfigError, match=rf"second\.init\.modules: '{HEAD}' distills another"):
+        load_plan(_cfg(second={**other, "init": {**INIT, "modules": ["tasks"]}}))
+    load_plan(_cfg(second={**other, "init": INIT}))  # only the encoder
+
+    # The same teacher under another name, which a second task uses too.
+    renamed = [
+        "model.neck.out_channels=32",
+        f"{HEAD}.hidden_dim=32",
+        "~teachers.dinov3",
+        "+teachers@teachers.t=tiny_vit",
+        f"{HEAD}.teacher=t",
+        "+tasks@tasks.extra=distill_dinov3",
+        "tasks.extra.teacher=t",
+    ]
+    reuse = f"stages.backbone.ckpt='{tiny_ckpt}'"
+    load_plan(_cfg(reuse, second={"overrides": renamed, "init": init}))
+
+
+def test_heads_of_the_same_teacher_are_copied_whatever_the_other_tasks_do(tiny_ckpt: Path) -> None:
+    ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)
+    ckpt["teacher_dims"]["siglip2"] = 48
+    ckpt["hyper_parameters"]["teachers"]["siglip2"]["embed_dim"] = 48
+    ckpt["hyper_parameters"]["teachers"]["dinov3"]["load_text"] = False  # does not change features
+    torch.save(ckpt, tiny_ckpt)
+    overrides = [
+        "model.neck.out_channels=32",
+        f"{HEAD}.hidden_dim=32",
+        "tasks.distill_siglip2.teacher=dinov3",
+    ]
+    second = {"overrides": overrides, "init": {**INIT, "modules": [HEAD]}}
+    cfg = _cfg(f"stages.backbone.ckpt='{tiny_ckpt}'", second=second)
+    cfg.common = [o for o in cfg.common if o != "~tasks.distill_siglip2"]
+    load_plan(cfg)
+
+
+def test_checking_downloads_nothing_and_ignores_unused_teachers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_download(*_: object, **__: object) -> None:
+        raise AssertionError("checking a plan must not download weights")
+
+    monkeypatch.setattr("timm.models._builder.load_pretrained", no_download)
+    unused = ["+teachers@teachers.unused=tiny_vit", "+teachers.unused.wrong=1"]
+    load_plan(_cfg(second={"overrides": ["model.encoders.image.pretrained=true", *unused]}))
+
+
+def test_wandb_needs_its_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("omni_vision.pipeline.settings.find_spec", lambda _: None)
+    with pytest.raises(ConfigError, match=r"stages\.second: logger=wandb needs"):
+        load_plan(_cfg(second={"overrides": ["logger=wandb"]}))
+
+
+def test_heads_are_told_apart_by_their_full_name() -> None:
+    both = [
+        "+teachers@teachers.u=tiny_vit",
+        f"+tasks@{HEAD}_b=distill_dinov3",
+        f"{HEAD}_b.teacher=u",
+    ]
+    changed = [*both, "teachers.dinov3.seed=3"]
+
+    def plan(module: str) -> None:
+        init = {**INIT, "modules": [module]}
+        load_plan(_cfg(backbone={"overrides": both}, second={"overrides": changed, "init": init}))
+
+    plan(f"{HEAD}_b")
+    with pytest.raises(ConfigError, match=f"'{HEAD}' distills another"):
+        plan(f"{HEAD}.summary_adaptor")  # a part of the head
+
+
+def test_averaged_weights_need_ema_in_the_source() -> None:
+    ema = {"init": {**INIT, "weights": "ema"}}
+    load_plan(_cfg(backbone={"overrides": ["ema_decay=0.9"]}, second=ema))
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ("optim.name=sgd", "adamw"),
+        ("model.loss_weighting=uncertain", "loss_weighting.*uncertainty"),
+        ("ema_decay=2", "ema_decay"),
+        ("+trainer.max_epoch=3", "max_epoch"),
+        ("teachers.dinov3.name=tiny", r"teachers\.dinov3.*tiny_vit"),
+        ("trainer.monitor=val/los", r"trainer\.monitor.*val/loss"),
+        ("trainer.monitor=val/other/x", r"trainer\.monitor.*distill_dinov3"),
+        ("trainer.monitor=train/los", r"trainer\.monitor.*train/loss"),
+        ("+trainer.check_val_every_n_epoch=5", "never validates"),
+        ("trainer.max_epochs=0", "max_epochs"),
+        ("logger.name=foo", "logger 'foo'.*mlflow"),
+        ("+data.foo=1", r"data has unknown settings: foo"),
+        ("+teachers.dinov3.emb=3", r"teachers\.dinov3 has unknown settings: emb"),
+        ("optim.lr=abc", "abc"),
+        ("optim.betas=[0.9]", "optim is not valid"),
+        ("~optim.weight_decay", "weight_decay"),
+        ("data.num_workers=-1", "num_workers"),
+        ("seed=abc", "abc"),
+        ("data.image_size=[48,128]", r"data\.image_size.*32"),
+        ("data.batch_size=0", "batch_size"),
+        ("data.name=synth", r"data\.name.*synthetic"),
+        ("teacher_provider.mode=offline", "cache_dir"),
+        ("+trainer.enable_checkpointing=0", "enable_checkpointing"),
+        ("+trainer.fast_dev_run=true", "fast_dev_run"),
+    ],
+)
+def test_wrong_settings_of_a_later_stage_fail_before_training(override: str, message: str) -> None:
+    with pytest.raises(ConfigError, match=rf"(?s)stages\.second: .*{message}"):
+        load_plan(_cfg(second={"overrides": [override]}))
+
+
+def test_missing_data_fails_before_training() -> None:
+    with pytest.raises(ConfigError, match=r"stages\.second: data\.root.*nowhere"):
+        _plan(backbone=_split("last"), second=_split("last", "data.root=nowhere"))
+    with pytest.raises(ConfigError, match=r"stages\.second: data\.val_split.*'oficial'"):
+        _plan(backbone=_split("last"), second=_split("oficial"))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        [f"trainer.monitor=val/{HEAD[6:]}/summary_cos"],
+        [f"trainer.monitor=train/{HEAD[6:]}/loss"],
+        ["trainer.monitor=train/loss"],
+        ["trainer.monitor=lr"],
+        ["trainer.monitor=null"],
+        ["trainer.monitor=ignored", "+trainer.limit_val_batches=0"],
+        ["+trainer.check_val_every_n_epoch=5", "trainer.max_epochs=5"],
+    ],
+)
+def test_valid_trainer_settings_are_accepted(overrides: list[str]) -> None:
+    load_plan(_cfg(second={"overrides": overrides}))
 
 
 def test_a_wrong_existing_checkpoint_names_the_stage(tiny_ckpt: Path) -> None:
@@ -166,7 +330,11 @@ def test_shape_mismatch_between_stages_fails_before_training(tiny_ckpt: Path) ->
         load_plan(_cfg(f"stages.backbone.ckpt='{tiny_ckpt}'", second=other))
 
 
-NUSCENES = ["data=nuscenes_mini", "data.image_size=[64,128]"]
+NUSCENES = [
+    "data=nuscenes_mini",
+    "data.image_size=[64,128]",
+    f"data.root='{Path(__file__).parent}'",
+]
 
 
 def _plan(*overrides: str, **stages: dict[str, Any]) -> Any:
@@ -180,6 +348,14 @@ def _split(name: str, *extra: str) -> dict[str, Any]:
     return {"overrides": [*NUSCENES, f"data.val_split={name}", *extra]}
 
 
+def test_a_folder_that_has_moved_is_reported(caplog: pytest.LogCaptureFixture) -> None:
+    def cfg(root: str) -> dict[str, Any]:
+        return {"seed": 0, "data": {"name": "image_folder", "root": root}}
+
+    assert not leaks(cfg("moved"), cfg("."))
+    assert "moved no longer exists" in caplog.text
+
+
 def test_different_val_splits_fail_before_training(tiny_ckpt: Path) -> None:  # TC13
     with pytest.raises(ConfigError, match=r"stages\.second.*scene-0103, scene-0916.*'backbone'"):
         _plan(backbone=_split("last"), second=_split("official"))
@@ -190,10 +366,32 @@ def test_different_val_splits_fail_before_training(tiny_ckpt: Path) -> None:  # 
 
     ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)
     ckpt["hyper_parameters"]["data"] = {"name": "nuscenes", "version": "v1.0-mini", "val_scenes": 2}
+    del ckpt["data_history"]
     torch.save(ckpt, tiny_ckpt)  # from before `val_split` existed, when it was always `last`
     reuse = f"stages.backbone.ckpt='{tiny_ckpt}'"
     with pytest.raises(ConfigError, match=r"stages\.second.*scene-0103"):
         _plan(reuse, second=_split("official"))
+
+
+def test_the_history_of_an_existing_checkpoint_counts(tiny_ckpt: Path) -> None:
+    def data(split: str) -> dict[str, Any]:
+        return {"name": "nuscenes", "version": "v1.0-mini", "val_split": split, "val_scenes": 2}
+
+    ckpt = torch.load(tiny_ckpt, map_location="cpu", weights_only=True)
+    official, last = ({"seed": 42, "data": data(split)} for split in ("official", "last"))
+    ckpt["data_history"] = [official]
+    torch.save(ckpt, tiny_ckpt)
+    reuse = f"stages.second.ckpt='{tiny_ckpt}'"
+    third = {**_split("official"), "init": {**INIT, "from": "second"}}
+    # In the YAML, `second` starts from `backbone`; the checkpoint did not.
+    _plan(reuse, backbone=_split("last"), third=third)
+    fourth = {**_split("last"), "init": INIT}  # needs `backbone`, so that one is trained
+    _plan(reuse, backbone=_split("last"), third=third, fourth=fourth)
+
+    ckpt["data_history"] = [last, official]
+    torch.save(ckpt, tiny_ckpt)
+    with pytest.raises(ConfigError, match=r"stages\.third.*'second'.*scene-0103"):
+        _plan(reuse, third=third)
 
 
 FULL = "v1.0-trainval"

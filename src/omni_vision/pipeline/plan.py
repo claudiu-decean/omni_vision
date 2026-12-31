@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig, ListConfig, OmegaConf
+from omegaconf.errors import OmegaConfBaseException
 from torch import Tensor
 
 from omni_vision.cli.train import resolve_run_config
@@ -16,15 +17,17 @@ from omni_vision.config import INIT_WEIGHTS, active_teachers, check_names, compo
 from omni_vision.core.errors import ConfigError
 from omni_vision.models.omni import OmniModel
 from omni_vision.models.select import select_modules
+from omni_vision.pipeline.settings import try_settings
 from omni_vision.pipeline.splits import leaks
 from omni_vision.training.checkpoint import (
     TEACHER_DIMS,
     Weights,
-    build_student,
+    data_history,
     read_checkpoint,
     student_weights,
     weight_differences,
 )
+from omni_vision.utils.redact import redact
 
 STAGE_KEYS = ("overrides", "ckpt", "init", "freeze")
 INIT_DEFAULTS = {"from": None, "ckpt": "best", "weights": "auto", "modules": ("encoders.image",)}
@@ -55,25 +58,29 @@ def load_plan(cfg: DictConfig) -> list[Stage]:
 
     A stage with a checkpoint is not trained, and neither is a stage that only led to it.
     """
-    # Overrides belong to the training config, so `${...}` in them is resolved there, not here.
-    plain: dict[str, Any] = OmegaConf.to_container(cfg, resolve=False)  # type: ignore[assignment]
-    common = _strings("common", plain.pop("common", None))
-    nodes = plain.get("stages")
-    if not nodes or not isinstance(nodes, dict):
+    nodes = cfg.get("stages")
+    if not nodes or not isinstance(nodes, DictConfig):
         raise ConfigError("stages must be a mapping with at least one stage")
-    overrides = {n: s.pop("overrides", None) for n, s in nodes.items() if isinstance(s, dict)}
-    resolved: Any = OmegaConf.to_container(OmegaConf.create(plain), resolve=True)
-    nodes = resolved["stages"]
-    parsed = {str(n): _parse(str(n), s or {}, common, overrides.get(n)) for n, s in nodes.items()}
+    parsed: dict[str, Stage] = {}
+    where = "common"
+    try:
+        common = _strings(where, cfg.get("common"))
+        for key in nodes:
+            where = f"stages.{key!s}"
+            parsed[str(key)] = _parse(str(key), nodes[key], common)
+    except OmegaConfBaseException as err:  # a reference that does not exist
+        raise ConfigError(f"{where}: {err}") from err
     stages = _needed(_in_order(parsed))
     _check(stages)
     return stages
 
 
 def _strings(key: str, value: Any) -> tuple[str, ...]:
-    if value is not None and not isinstance(value, list):
+    """A list of overrides. ``${...}`` in them is for the training config, so it stays as it is."""
+    if value is not None and not isinstance(value, ListConfig):
         raise ConfigError(f"{key} must be a list of overrides, such as [seed=1], got {value!r}")
-    return tuple(str(v) for v in value or ())
+    texts: Any = [] if value is None else OmegaConf.to_container(value, resolve=False)
+    return tuple(map(str, texts))
 
 
 def _choice(key: str, value: Any, available: Sequence[str]) -> str:
@@ -91,12 +98,18 @@ def _known_keys(path: str, node: Any, available: Sequence[str]) -> None:
         )
 
 
-def _parse(name: str, node: Any, common: tuple[str, ...], own: Any) -> Stage:
+def _plain(node: Any) -> Any:
+    return OmegaConf.to_container(node, resolve=True) if OmegaConf.is_config(node) else node
+
+
+def _parse(name: str, given: Any, common: tuple[str, ...]) -> Stage:
     path = f"stages.{name}"
     if not re.fullmatch(r"[\w-]+", name):
         raise ConfigError(f"stage name '{name}' is also a folder: use letters, digits, _ and -")
-    _known_keys(path, node, STAGE_KEYS)
-    overrides = (*common, *_strings(f"{path}.overrides", own))
+    stage = DictConfig({}) if given is None else given
+    _known_keys(path, stage, STAGE_KEYS)
+    overrides = (*common, *_strings(f"{path}.overrides", stage.get("overrides")))
+    node = {k: _plain(stage[k]) for k in stage if k != "overrides"}
     for override in overrides:
         key = override.lstrip("+~").split("=")[0]
         if any(key == r or key.startswith((f"{r}.", f"{r}/")) for r in RESERVED):
@@ -157,7 +170,7 @@ def _needed(stages: Sequence[Stage]) -> list[Stage]:
         if not users or any(u in needed and not u.ckpt for u in users):
             needed.insert(0, stage)
     if all(s.ckpt for s in needed):
-        raise ConfigError("nothing to train: every stage has a ckpt")
+        raise ConfigError("nothing to train: every stage that is still needed has a ckpt")
     return needed
 
 
@@ -189,24 +202,38 @@ class _Preview:
                 "the training config sets freeze, init.ckpt or ckpt_path, for example in its "
                 "experiment; the pipeline sets them itself"
             )
-        self.cfg, _ = resolve_run_config(composed)
-        if self.cfg["trainer"].get("enable_checkpointing") is False:
-            raise ConfigError("trainer.enable_checkpointing is false, so there is no result")
+        self.cfg, device = resolve_run_config(composed)
         self.dims = self._teacher_dims()
-        self.model = build_student(self.cfg, self.dims)
+        self.model = try_settings(self.cfg, device, self.dims)
 
     def _teacher_dims(self) -> dict[str, int]:
-        """Sizes of the distillation heads, known only once the teachers are loaded.
+        """Sizes of the distillation heads, which are really known once the teachers are loaded.
 
-        Without them, a head is compared as if its teacher had the size of the source's teacher.
+        A head can be copied only for the same teacher, so its size is that of the source's head.
         """
         dims = dict.fromkeys(active_teachers(self.cfg), 1)
-        for name, task in self.cfg["tasks"].items():
-            if self.source and "teacher" in task:
-                used = self.source.cfg["tasks"].get(name, {}).get("teacher")
-                known = self.source.dims
-                dims[task["teacher"]] = known.get(task["teacher"], known.get(used, 1))
+        if self.source:
+            for ours in dims:
+                for theirs, size in self.source.dims.items():
+                    if self._teacher(ours) == self.source._teacher(theirs):
+                        dims[ours] = size
         return dims
+
+    def _teacher(self, name: str) -> Any:
+        """The settings that decide its features; ``load_text`` does not."""
+        return {k: v for k, v in redact(self.cfg["teachers"][name]).items() if k != "load_text"}
+
+    def same_teacher(self, task: str, source: _Preview) -> bool:
+        teachers = [
+            p._teacher(p.cfg["tasks"][task]["teacher"])
+            for p in (self, source)
+            if "teacher" in p.cfg["tasks"].get(task, {})
+        ]
+        return len(teachers) != 2 or teachers[0] == teachers[1]
+
+    def trained_on(self) -> list[dict[str, Any]]:
+        """The configs with the data that this stage's own weights have seen."""
+        return data_history(self.ckpt) if self.model is None else [self.cfg]
 
     def weights(self, choice: Weights) -> dict[str, Tensor]:
         if self.model is None:
@@ -224,7 +251,7 @@ def _check(stages: Sequence[Stage]) -> None:
         if preview.model is None:  # not trained, so neither init nor freeze is used
             continue
         if stage.init and source:
-            _check_modules(preview.model, stage.name, stage.init, source)
+            _check_modules(preview, stage.init, source)
         _check_freeze(preview, stage)
         while source:
             _check_split(preview, source)
@@ -241,9 +268,18 @@ def _check_freeze(preview: _Preview, stage: Stage) -> None:
         raise ConfigError(f"{key} covers every module with parameters: nothing to train")
 
 
-def _check_modules(model: OmniModel, name: str, init: StageInit, source: _Preview) -> None:
-    key = f"stages.{name}.init"
-    modules = select_modules(model, init.modules, key=f"{key}.modules")
+def _check_modules(preview: _Preview, init: StageInit, source: _Preview) -> None:
+    assert preview.model is not None  # noqa: S101 - narrows the type
+    key = f"stages.{preview.stage.name}.init"
+    modules = select_modules(preview.model, init.modules, key=f"{key}.modules")
+    for task in preview.model.tasks:
+        head = f"tasks.{task}"
+        copied = any(m == "tasks" or f"{m}.".startswith(f"{head}.") for m in modules)
+        if copied and not preview.same_teacher(task, source):
+            raise ConfigError(
+                f"{key}.modules: '{head}' distills another teacher than in stage '{init.stage}', "
+                "so it cannot be copied"
+            )
     try:
         state = source.weights(init.weights)
     except ConfigError as err:
@@ -263,7 +299,7 @@ def _check_modules(model: OmniModel, name: str, init: StageInit, source: _Previe
 
 
 def _check_split(target: _Preview, source: _Preview) -> None:
-    if found := leaks(source.cfg, target.cfg):
+    if found := [leak for cfg in source.trained_on() for leak in leaks(cfg, target.cfg)]:
         more = f" and {len(found) - 5} more" if len(found) > 5 else ""
         raise ConfigError(
             f"stages.{target.stage.name} validates on data that stage '{source.stage.name}' may "

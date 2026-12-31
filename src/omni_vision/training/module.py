@@ -18,7 +18,7 @@ from omni_vision.core.types import IMAGE, Batch
 from omni_vision.models.omni import build_model
 from omni_vision.tasks.base import Task
 from omni_vision.teachers.base import Teacher, TeacherProvider
-from omni_vision.training.checkpoint import TEACHER_DIMS
+from omni_vision.training.checkpoint import DATA_HISTORY, TEACHER_DIMS, data_history, data_record
 from omni_vision.training.optim import warmup_cosine
 from omni_vision.utils.redact import redact
 
@@ -68,6 +68,8 @@ class OmniLightningModule(pl.LightningModule):
         # Teacher weights are not checkpointed (see on_save_checkpoint), so loading is lenient.
         self.strict_loading = False
         self._t_last: float | None = None
+        # The data of earlier runs that this one starts from.
+        self.data_history: list[dict[str, Any]] = []
 
     def compute_losses(
         self, batch: Batch, stage: str, *, with_metrics: bool = False
@@ -167,10 +169,15 @@ class OmniLightningModule(pl.LightningModule):
                 f"the checkpoint was trained with freeze=[{', '.join(saved)}]; resume with the "
                 "same value, or start a new run from its weights with init.ckpt"
             )
+        history = data_history(checkpoint)
+        if history[-1] == data_record(self.cfg):  # not with other data, which is another run
+            del history[-1]
+        self.data_history = history
 
     def on_save_checkpoint(self, checkpoint: dict[str, Any]) -> None:
         """Drop frozen teacher weights: they are pinned in config and reloaded from source."""
         sd = checkpoint["state_dict"]
         for k in [k for k in sd if k.startswith(TEACHERS_PREFIX)]:
             del sd[k]
+        checkpoint[DATA_HISTORY] = [*self.data_history, data_record(self.cfg)]
         checkpoint[TEACHER_DIMS] = dict(self.teacher_dims)  # lets load_student skip the teachers

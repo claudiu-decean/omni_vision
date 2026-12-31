@@ -66,7 +66,9 @@ def train(
     pl.seed_everything(int(plain["seed"]), workers=True, verbose=False)
     module = OmniLightningModule(plain, teacher_dims=cache.dims if cache else None)
     if init.get("ckpt"):
-        init_modules(module.model, init["ckpt"], init["modules"], init["weights"])
+        module.data_history = init_modules(
+            module.model, init["ckpt"], init["modules"], init["weights"]
+        )
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)
     trainer.fit(

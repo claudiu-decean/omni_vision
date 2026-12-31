@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import logging
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -11,14 +12,26 @@ from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import REGISTRY
 from omni_vision.data.nuscenes import official_scenes
 
+log = logging.getLogger("omni_vision.pipeline")
+
 
 def leaks(source: Mapping[str, Any], target: Mapping[str, Any]) -> list[str]:
-    """What ``source`` trains on and ``target`` validates on; both are training configs."""
+    """What ``source`` trains on and ``target`` validates on; both are training configs.
+
+    An image folder inside another one is not recognized as the same data.
+    """
     theirs, mine = _settings(source), _settings(target)
     if "val_split" in theirs and "val_split" in mine:
         return _nuscenes(theirs, mine)
     if "val_fraction" in theirs and "val_fraction" in mine:
         if Path(theirs["root"]).resolve() != Path(mine["root"]).resolve():
+            if not Path(theirs["root"]).is_dir():
+                log.warning(
+                    "the image folder %s no longer exists. If it was moved, check that no image of "
+                    "its train split is in the val split of %s",
+                    theirs["root"],
+                    mine["root"],
+                )
             return []
         same = all(theirs[k] == mine[k] for k in ("val_fraction", "seed"))
         return [] if same else ["other data.val_fraction or seed for the same folder"]
