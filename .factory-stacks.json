@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "include": [],
+  "exclude": [],
+  "skills": {
+    "stack-python": {
+      "source_hash": "sha256:6b64844a82bbb4968b96ebab087a81a856e4cce264a118dfe399befb856ea572",
+      "evidence": [
+        "pyproject.toml"
+      ]
+    },
+    "stack-python-pytorch": {
+      "source_hash": "sha256:1582f2e8abccd09f7362a3dcb6f68bd4da0d8c47c4cb9b82dc87e25c353c8d7c",
+      "evidence": [
+        "pyproject.toml"
+      ]
+    }
+  },
+  "tools": [
+    "claude",
+    "agents"
+  ]
+}
