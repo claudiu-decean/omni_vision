@@ -22,7 +22,7 @@ IDs restart at TC1 for this spec.
 | TC10 | AC1.7 | integration | test_fp16_export_of_a_detector_is_rejected (replaces TC44 of spec 36) | tests/integration/test_eval_detector.py | green |
 | TC11 | AC1.1 | unit | test_parity_compares_an_angle_as_an_angle | tests/unit/test_export.py | green |
 | TC12 | AC1.1 | unit | test_only_training_tasks_is_an_error | tests/unit/test_export.py | green |
-| TC13 | AC2.2 | integration | test_every_experiment_exports | tests/integration/test_export.py | planned |
+| TC13 | AC2.2 | integration | test_every_experiment_exports | tests/integration/test_export.py | green |
 | TC14 | AC1.1, NFR | manual | Full-size `bevformer_v2` and `bevformer_v2_base`: ONNX and CoreML, parity on real calibrations of several samples, time and memory | status.md | planned |
 | TC15 | NFR | manual | Time of `make test` and of a training step, before and after | status.md | planned |
 | TC20 | AC1.1 | integration | test_the_wrapper_handles_history_like_the_model | tests/integration/test_export_detector.py | green |
