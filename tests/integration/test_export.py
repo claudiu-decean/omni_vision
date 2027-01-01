@@ -1,3 +1,4 @@
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -91,24 +92,40 @@ def test_wrapper_output_order_matches_names(tiny_ckpt: Path) -> None:
 
 
 def _shrunk(experiment: str) -> dict[str, Any]:
-    """The config of an experiment with a model small enough to export in seconds."""
+    """The config of an experiment with a model small enough to export in seconds.
+
+    The kinds of its parts stay, because they are what may fail to export; only sizes shrink.
+    """
     cfg: Any = OmegaConf.to_container(compose([f"experiment={experiment}"]), resolve=True)
-    image = cfg["model"]["encoders"]["image"]
-    image.update(model_name="convnext_atto", pretrained=False)
-    cfg["model"]["neck"]["out_channels"] = 32
-    if bev := cfg["model"].get("bev_encoder"):
-        bev.update(out_channels=32, bev_size=[8, 8])
-        bev.update({key: 1 for key in ("num_layers",) if key in bev})
+    model = cfg["model"]
+    if "pretrained" in model["encoders"]["image"]:
+        model["encoders"]["image"]["pretrained"] = False  # nothing is downloaded
+    bev = model.get("bev_encoder") or {}
+    heads = [t["head"] for t in cfg["tasks"].values() if "head" in t]
+    # 8 channels for each head of the attentions, whatever their number
+    width = 8 * math.lcm(*(part.get("num_heads", 1) for part in (bev, *heads)), 4)
+    model["neck"]["out_channels"] = width
+    if bev:
+        bev.update(out_channels=width, bev_size=[8, 8])
+    for part, small in [(bev, {"num_layers": 1}), *((h, {"num_layers": 2}) for h in heads)]:
+        part.update({key: value for key, value in small.items() if key in part})
+    for head in heads:
+        if "num_queries" in head:
+            head["num_queries"] = 10
     for task in cfg["tasks"].values():
         if "teacher" in task:
             task["hidden_dim"] = 32
-        if "head" in task and "num_queries" in task["head"]:
-            task["head"].update(num_queries=10, num_layers=2)
     cfg["data"]["image_size"] = [64, 128]
     return dict(cfg)
 
 
-@pytest.mark.parametrize("experiment", sorted(p.stem for p in EXPERIMENTS.glob("*.yaml")))
+def _experiments() -> list[str]:
+    names = sorted(p.stem for p in EXPERIMENTS.glob("*.yaml"))
+    assert names, f"no experiments in {EXPERIMENTS}"  # else the test would only be skipped
+    return names
+
+
+@pytest.mark.parametrize("experiment", _experiments())
 def test_every_experiment_exports(experiment: str, tmp_path: Path) -> None:  # TC13
     """A new file in ``configs/experiment/`` is included here without editing this test."""
     cfg = _shrunk(experiment)

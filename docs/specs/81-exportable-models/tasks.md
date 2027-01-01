@@ -35,7 +35,7 @@ Verify command (all tasks): `make lint typecheck test`, on a Mac, because CI doe
 ## T4: Every experiment is tested (covers AC2.2)
 - Depends on: T2
 - [x] Add TC13. It should pass at once, so first show that it fails with `int()` put back into the lookup.
-- [x] Measure the time of `make test` (TC15). Shrink the models if it grows by more than 30 s.
+- [ ] Measure the time of `make test` (TC15), in T5. Shrink the models if it grows by more than 30 s.
 
 ## T5: Verify all ACs end-to-end and update docs
 - Depends on: T3, T4
