@@ -27,10 +27,10 @@ Verify command (all tasks): `make lint typecheck test`, on a Mac, because CI doe
 
 ## T3: Detectors in CoreML (covers AC1.6, AC1.7, AC2.1)
 - Depends on: T2
-- [ ] Failing tests: TC16, TC18, TC19, TC10. Show that TC18 fails with the 4-D softmax.
-- [ ] Implement `static_shapes`, the operation names, and parity on both sets of compute units in `models/bev/{base,bevformer}.py` and `export/coreml.py`; `precision: null` in `configs/export.yaml` and `cli/export.py`.
-- [ ] Mark AC5.5 and TC44 of spec 36 as replaced by this spec (T2 already accepts detectors in ONNX).
-- [ ] The review of #87 could not reproduce the softmax fault with one attention alone: TC18 may need the full-size setup.
+- [x] Failing tests: TC16, TC18, TC19, TC10. Show that TC18 fails with the 4-D softmax.
+- [x] Implement `static_shapes`, the operation names, and parity on both sets of compute units in `models/bev/{base,bevformer}.py` and `export/coreml.py`; `precision: null` in `configs/export.yaml` and `cli/export.py`.
+- [x] Mark AC5.5 and TC44 of spec 36 as replaced by this spec (T2 already accepts detectors in ONNX).
+- [x] The review of #87 could not reproduce the softmax fault with one attention alone: TC18 may need the full-size setup.
 
 ## T4: Every experiment is tested (covers AC2.2)
 - Depends on: T2
@@ -41,6 +41,7 @@ Verify command (all tasks): `make lint typecheck test`, on a Mac, because CI doe
 - Depends on: T3, T4
 - [ ] TC14 with the real configs and a trained detector, in both formats; TC15. Record both in `status.md`.
 - [ ] Say in the export docs that the file needs the cameras in training order and training preprocessing, and how `ego2img` changes with a resize.
+- [ ] State in the export docs that `history_valid` is bool in ONNX and int32 (0 or 1) in CoreML.
 - [ ] Delete the copies of the earlier code in `tests/unit/test_bev_rewrites.py`; keep the lookup test.
 - [ ] Docs: `README.md` (export a detector), `AGENTS.md` (remove "detectors cannot be exported yet"), `docs/add-a-component.md` (the export rules).
 

@@ -55,4 +55,4 @@ def test_load_student_rejects_other_files(tmp_path: Path) -> None:
 
 def test_export_config_composes() -> None:
     cfg = compose(["ckpt=x.ckpt"], config_name="export")
-    assert (cfg.format, cfg.precision) == ("onnx", "fp16")
+    assert (cfg.format, cfg.precision) == ("onnx", None)  # by the kind of model

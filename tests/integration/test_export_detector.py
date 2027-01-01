@@ -1,5 +1,6 @@
 """``cli.export`` for detectors: one ONNX file that is right for any camera rig (spec 81)."""
 
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, cast
@@ -14,7 +15,9 @@ from torch import Tensor
 from omni_vision.cli.export import export
 from omni_vision.components import build
 from omni_vision.config import compose
+from omni_vision.export.coreml import UNITS, convert, load, predict
 from omni_vision.export.wrapper import ExportWrapper, check_parity, example_inputs
+from omni_vision.models.bev.deformable import DeformableAttention
 from omni_vision.models.omni import build_model
 from omni_vision.tasks.base import Task
 from omni_vision.training.checkpoint import load_student
@@ -126,9 +129,83 @@ def test_the_wrapper_handles_history_like_the_model(tmp_path: Path, encoder: str
 def test_the_examples_differ_in_all_that_tracing_could_fix(tmp_path: Path) -> None:
     student = load_student(_checkpoint(tmp_path / "detector.ckpt", "ipm", "[-1]"))
     traced, blind, moved = (example_inputs(student, seed) for seed in (0, 1, 2))
+    assert not torch.equal(traced["ego_motion"][:, :3, :3], moved["ego_motion"][:, :3, :3])
     for other in (blind, moved):
         for name in ("image", "ego2img", "ego_motion"):
             assert not torch.equal(traced[name], other[name]), name
     assert traced["history_valid"].all()
     assert moved["history_valid"].all()
     assert not blind["history_valid"].any()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="CoreML needs macOS")
+@pytest.mark.filterwarnings("ignore")  # coremltools emits its own deprecation warnings
+def test_attention_is_right_on_the_coreml_cpu(tmp_path: Path) -> None:  # TC18
+    """At the size of the detector, and no smaller: only there did a 4-D softmax go wrong."""
+    torch.manual_seed(0)
+    attention = DeformableAttention(256, num_levels=4, num_references=4, num_heads=8, num_points=2)
+    torch.nn.init.normal_(attention.offsets.weight, std=0.05)
+    torch.nn.init.normal_(attention.weights.weight, std=0.1)
+    strides = (8, 16, 32, 64)
+    maps = [torch.rand(6, 256, -(-448 // s), -(-800 // s)) for s in strides]
+    query = torch.randn(6, 2500, 256)
+    reference = torch.rand(6, 2500, 4, 2) * torch.tensor([800.0, 448.0])
+    seen = torch.rand(6, 2500, 4) > 0.3
+    inputs = (query, reference, seen, *maps)
+
+    class Call(torch.nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.attention = attention
+
+        def forward(self, q: Tensor, r: Tensor, s: Tensor, *levels: Tensor) -> Tensor:
+            out: Tensor = self.attention(q, r, levels, strides, s)
+            return out
+
+    module = Call().eval()
+    with torch.no_grad():
+        want = {"out": module(*inputs).numpy()}
+    names = [f"x{i}" for i in range(len(inputs))]
+    convert(module, inputs, names, ["out"], tmp_path / "a.mlpackage", fp16=False)
+    model = load(tmp_path / "a.mlpackage", UNITS[0])
+    check_parity(
+        want, predict(model, dict(zip(names, inputs, strict=True)), ["out"]), absolute=1e-3
+    )
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="CoreML needs macOS")
+@pytest.mark.filterwarnings("ignore")
+@pytest.mark.parametrize(("encoder", "history"), CASES)
+def test_detector_coreml_matches_pytorch(
+    tmp_path: Path, encoder: str, history: str
+) -> None:  # TC19
+    ckpt = _checkpoint(tmp_path / "detector.ckpt", encoder, history)
+    settings = [f"ckpt='{ckpt}'", f"out_dir='{tmp_path}'", "format=coreml"]
+    result = export(compose(settings, config_name="export"))
+    assert list(result.parity) == ["detect_3d.scores", "detect_3d.boxes"]
+    assert all(p.absolute <= 1e-3 for p in result.parity.values())
+    inputs = _sample(history != "[]")  # another rig than any of the examples
+    student = load_student(ckpt)
+    with torch.no_grad():
+        batched = {k: v[None] for k, v in inputs.items()}
+        out = student.model(batched, tasks=["detect_3d"])["detect_3d"]
+    task = cast(Task, student.model.tasks["detect_3d"])
+    want = {f"detect_3d.{k}": v[0].numpy() for k, v in task.export_outputs(out).items()}
+    names = [n.replace(".", "_") for n in want]
+    for units in UNITS:
+        got = predict(load(result.path, units), inputs, names)
+        by_name = dict(zip(want, got.values(), strict=True))
+        check_parity(want, by_name, absolute=1e-3, angles={"detect_3d.boxes": 6})
+
+
+def test_the_command_checks_three_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[int] = []
+
+    def check(_: object, examples: list[object], __: Path) -> dict[str, object]:
+        seen.append(len(examples))
+        return {}
+
+    monkeypatch.setattr("omni_vision.cli.export.export_onnx", check)
+    ckpt = _checkpoint(tmp_path / "detector.ckpt", "ipm", "[]")
+    export(compose([f"ckpt='{ckpt}'", f"out_dir='{tmp_path}'"], config_name="export"))
+    assert seen == [3]

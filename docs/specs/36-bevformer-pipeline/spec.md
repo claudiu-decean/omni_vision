@@ -76,7 +76,7 @@ As an ML engineer, I want nuScenes detection metrics, so that I can compare froz
 - AC5.2: Given the committed reference case, when our metrics are computed, then they match the official nuScenes devkit within 1e-6.
 - AC5.3: Given a detector run, then `best.ckpt` is the checkpoint with the highest validation NDS. Backbone runs still use the lowest `val/loss`.
 - AC5.4: Given a detector checkpoint, when `cli.eval` runs, then it writes the metrics, a results file in the official nuScenes format, and N bird's-eye-view images of predictions and ground truth.
-- AC5.5: Given a detector checkpoint, when `cli.export` runs, then it fails with a message that detector export is not supported yet.
+- AC5.5: Given a detector checkpoint, when `cli.export` runs, then it fails with a message that detector export is not supported yet. (Replaced by spec 81: detectors export.)
 
 ### S6: Hardware
 As an ML engineer, I want the same pipeline on a Mac and on NVIDIA GPUs.

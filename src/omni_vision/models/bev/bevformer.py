@@ -36,13 +36,20 @@ class SeenQueries:
     cameras: int  # N
 
     @classmethod
-    def find(cls, points: Tensor, views: ViewGeometry) -> SeenQueries:
-        """``points`` are ``[Hb, Wb, heights, 3]``."""
+    def find(cls, points: Tensor, views: ViewGeometry, all_cells: bool = False) -> SeenQueries:
+        """``points`` are ``[Hb, Wb, heights, 3]``.
+
+        With ``all_cells``, each camera keeps every cell in order, so no size depends on the data.
+        The result of the attention is the same, and it costs more.
+        """
         heights = points.shape[2]
         pixels, depth = project(points.flatten(0, 2), views.ego2img)
         seen = is_seen(pixels, depth, views.image_size)
         b, n = seen.shape[:2]
         pixels, seen = pixels.view(b * n, -1, heights, 2), seen.view(b * n, -1, heights)
+        if all_cells:
+            index = torch.arange(pixels.shape[1], device=pixels.device).expand(b * n, -1)
+            return cls(index, pixels, seen, n)
         hit = seen.any(-1)
         # Unlike int() and a stable sort, these can be exported (ADR-0007).
         length = torch.sym_max(1, hit.sum(1).max().item())
@@ -193,7 +200,7 @@ class BevFormerEncoder(BevEncoder):
     def forward(self, levels: list[Tensor], views: ViewGeometry) -> Tensor:
         b, n = views.ego2img.shape[:2]
         rows, columns = self.bev_size
-        cells = SeenQueries.find(self.points, views)
+        cells = SeenQueries.find(self.points, views, all_cells=self.static_shapes)
         maps = [
             self.project(level) + embedding[:, None, None]
             for level, embedding in zip(levels, self.level_embedding, strict=True)

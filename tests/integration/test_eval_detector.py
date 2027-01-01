@@ -3,7 +3,6 @@
 import json
 import logging
 import math
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -346,9 +345,11 @@ def test_scores_on_training_data_are_called_too_good(
     assert "the checkpoint was trained on data that this run validates on" in caplog.text
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="CoreML needs macOS")
-def test_coreml_export_of_a_detector_is_rejected(detector: Path, tmp_path: Path) -> None:
-    ckpt = [f"ckpt='{detector}'", f"out_dir='{tmp_path}'", "format=coreml"]
-    with pytest.raises(ConfigError, match=r"CoreML.*detector.*not supported yet"):
+def test_fp16_export_of_a_detector_is_rejected(  # TC10
+    detector: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("sys.platform", "darwin")  # it stops before anything needs macOS
+    ckpt = [f"ckpt='{detector}'", f"out_dir='{tmp_path}'", "format=coreml", "precision=fp16"]
+    with pytest.raises(ConfigError, match=r"detector.*fp32"):
         export(compose(ckpt, config_name="export"))
     assert not list(tmp_path.iterdir())

@@ -1,11 +1,11 @@
 # Status: Every model exports to ONNX and CoreML by default
 
 - **Track:** epic + sub-issues, one PR each
-- **Current phase:** Build T2
+- **Current phase:** Build T3
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/81
-- **Branch:** `feat/83-every-model-exports-to-onnx-and-coreml-b` (T2; T1 merged as #87)
+- **Branch:** `feat/84-every-model-exports-to-onnx-and-coreml-b` (T3; T1 merged as #87, T2 as #92)
 - **Worktree:** `../omni_vision.worktrees/exportable-models`
 
 ## Gate log
@@ -16,6 +16,7 @@
 | 2027-01-01 | Specify, Design | approved by @claudiu-decean | in-session approval, including fp32 only for detectors and replacing AC5.5 of spec 36 |
 | 2027-01-01 | Build T1 | green | `make lint typecheck test`: 895 passed. Before the change, only `bevformer_v2` failed TC3. The trained detector `full47` gives bit-identical outputs on four real samples and one changed rig |
 | 2027-01-01 | Build T2 | green | 916 tests passed. `full47` exports with `cli.export`: parity 7e-7 on scores, 1.5e-5 on boxes, on two rigs |
+| 2027-01-01 | Build T3 | green | CoreML for detectors. A 4-D softmax, put back, fails TC18 with an error of 0.8 |
 
 ## Follow-ups (out of scope)
 - Streaming export with the previous BEV map as an input. With one history frame, the model computes that frame again on each call, which doubles the time (1.6 s against 3.2 s on the M6 CPU).

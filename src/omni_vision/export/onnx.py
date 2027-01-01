@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 from torch import Tensor
 
-from omni_vision.export.wrapper import ExportWrapper, Parity, check_parity
+from omni_vision.export.wrapper import ExportWrapper, Parity, check_parity, keep_worst
 
 OPSET = 18
 ATOL = 1e-3
@@ -45,7 +45,5 @@ def export_onnx(
         outputs = session.run(wrapper.output_names, feed)
         got = dict(zip(wrapper.output_names, outputs, strict=True))
         parity = check_parity(reference, got, absolute=ATOL, angles=wrapper.angles)
-        for name, p in parity.items():
-            if name not in worst or p.absolute > worst[name].absolute:
-                worst[name] = p
+        keep_worst(worst, parity)
     return worst

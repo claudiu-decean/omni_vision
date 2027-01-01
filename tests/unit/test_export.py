@@ -1,4 +1,5 @@
 import math
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from torch import Tensor, nn
 from omni_vision.cli.export import export
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError, ExportParityError
+from omni_vision.export import coreml
 from omni_vision.export.onnx import export_onnx
 from omni_vision.export.wrapper import ExportWrapper, check_parity
 from omni_vision.tasks.base import Task
@@ -130,7 +132,70 @@ def test_onnx_parity_is_checked_on_every_example(tmp_path: Path) -> None:
     examples = [{"x": torch.zeros(1, 2)}, {"x": torch.ones(1, 2)}]
     with pytest.raises(ExportParityError):
         export_onnx(_Lying(0.5), examples, tmp_path / "a.onnx")  # type: ignore[arg-type]
-    worst = export_onnx(_Lying(5e-4), examples, tmp_path / "b.onnx")  # type: ignore[arg-type]
+    wrong_first = examples[::-1]  # so that keeping the last error is not enough
+    worst = export_onnx(_Lying(5e-4), wrong_first, tmp_path / "b.onnx")  # type: ignore[arg-type]
     assert worst["t.out"].absolute == pytest.approx(5e-4, rel=0.01)  # of all examples
     one = [{"x": torch.ones(1, 1)}]  # its only column is the angle
     export_onnx(_Lying(2 * math.pi), one, tmp_path / "c.onnx")  # type: ignore[arg-type]
+
+
+class _Fake(nn.Module):
+    """A detector as ``export_coreml`` sees it. Its one output has a score and a yaw."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sample, self.input_names, self.angles = True, ["x"], {"t.out": 1}
+        self.output_names = ["t.out"]
+        self.model = nn.Module()
+        self.model.bev_encoder = nn.Module()
+
+    def reference(self, x: Tensor) -> dict[str, Any]:
+        return {"t.out": np.array([[x.item(), 3.0]])}
+
+
+def _check(
+    monkeypatch: pytest.MonkeyPatch, off: tuple[str, int], by: tuple[float, float]
+) -> list[tuple[str, int]]:
+    """Export with a CoreML that is off ``by`` on one compute unit and example."""
+    seen: list[tuple[str, int]] = []
+
+    def predict(unit: str, inputs: Any, names: list[str]) -> dict[str, Any]:
+        example = int(inputs["x"].item())
+        seen.append((unit, example))
+        wrong = np.array(by) if (unit, example) == off else 0.0
+        return {names[0]: np.array([[example, 3.0]]) + wrong}
+
+    monkeypatch.setattr(coreml, "convert", lambda *_, **__: None)
+    monkeypatch.setattr(coreml, "load", lambda _, unit: unit)
+    monkeypatch.setattr(coreml, "predict", predict)
+    examples = [{"x": torch.tensor(float(i))} for i in range(3)]
+    coreml.export_coreml(_Fake(), examples, Path("unused"), fp16=False)  # type: ignore[arg-type]
+    return seen
+
+
+@pytest.mark.parametrize("unit", ["CPU_ONLY", "ALL"])
+@pytest.mark.parametrize("example", [0, 2])
+def test_coreml_parity_is_checked_on_every_unit_and_example(
+    monkeypatch: pytest.MonkeyPatch, unit: str, example: int
+) -> None:
+    with pytest.raises(ExportParityError):
+        _check(monkeypatch, (unit, example), (2e-3, 0.0))
+
+
+def test_coreml_parity_of_a_detector_compares_the_yaw_as_an_angle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen = _check(monkeypatch, ("ALL", 1), (5e-4, -2 * math.pi))
+    assert sorted(seen) == [(u, i) for u in ("ALL", "CPU_ONLY") for i in range(3)]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="CoreML needs macOS")
+@pytest.mark.filterwarnings("ignore")  # coremltools emits its own deprecation warnings
+def test_only_a_boolean_and_is_mapped(tmp_path: Path) -> None:
+    class Flags(nn.Module):
+        def forward(self, x: Tensor, y: Tensor) -> Tensor:
+            return (x & y).float()
+
+    flags = (torch.tensor([6, 5, 4], dtype=torch.int32), torch.tensor([1, 2, 3], dtype=torch.int32))
+    with pytest.raises(NotImplementedError, match="and"):  # as logical_and it would be wrong
+        coreml.convert(Flags(), flags, ["x", "y"], ["out"], tmp_path / "f.mlpackage", fp16=False)
