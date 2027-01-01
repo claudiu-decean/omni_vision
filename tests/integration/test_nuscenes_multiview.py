@@ -65,6 +65,10 @@ def test_boxes_ten_classes_ego_frame_and_velocity(fake_nuscenes: Path) -> None: 
     torch.testing.assert_close(second["boxes_3d"], expected, atol=1e-4, rtol=0)
 
 
+def test_the_number_of_classes_is_known(fake_nuscenes: Path) -> None:
+    assert _ds(fake_nuscenes).num_classes == len(DETECTION_CLASSES)
+
+
 def test_boxes_turn_with_the_car(fake_nuscenes: Path) -> None:
     quarter = [math.cos(math.pi / 4), 0.0, 0.0, math.sin(math.pi / 4)]  # the car faces global y
     _edit(fake_nuscenes, "ego_pose", lambda p: p.update(rotation=quarter))

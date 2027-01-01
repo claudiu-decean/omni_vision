@@ -13,7 +13,7 @@ import copy
 import logging
 import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ from omegaconf import DictConfig, OmegaConf, open_dict
 
 from omni_vision.cache.reader import open_cache
 from omni_vision.config import CONFIG_DIR, validate
+from omni_vision.core.errors import ConfigError
 from omni_vision.data.datamodule import OmniDataModule
 from omni_vision.pipeline.splits import leaks
 from omni_vision.training.callbacks import build_callbacks
@@ -55,6 +56,21 @@ def resolve_run_config(cfg: DictConfig) -> tuple[dict[str, Any], DeviceChoice]:
     return plain, choice
 
 
+def warn_about_leaks(runs: Sequence[Mapping[str, Any]], cfg: Mapping[str, Any]) -> None:
+    """Warn if ``runs``, the data history of ``init.ckpt``, saw data that ``cfg`` validates on."""
+    try:
+        seen = sorted({x for run in runs for x in leaks(run, cfg)})
+    except ConfigError as err:  # an earlier run used a dataset that is not known here
+        log.warning("cannot tell whether init.ckpt has seen the validation data: %s", err)
+        return
+    if seen:
+        log.warning(
+            "init.ckpt was trained on data that this run validates on, so its scores will be "
+            "too good: %s. Use the same data split as that run",
+            ", ".join(seen[:5]) + (", ..." if len(seen) > 5 else ""),
+        )
+
+
 def train(
     cfg: DictConfig, out_dir: Path, callbacks: Sequence[pl.Callback] = ()
 ) -> tuple[OmniLightningModule, pl.Trainer]:
@@ -76,12 +92,7 @@ def train(
         module.data_history = init_modules(
             module.model, init["ckpt"], init["modules"], init["weights"], plain["data"]
         )
-        if seen := sorted({x for run in module.data_history for x in leaks(run, plain)}):
-            log.warning(
-                "init.ckpt was trained on data that this run validates on, so its scores will be "
-                "too good: %s. Use the same data split as that run",
-                ", ".join(seen[:5]) + (", ..." if len(seen) > 5 else ""),
-            )
+        warn_about_leaks(module.data_history, plain)
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)
     trainer.fit(

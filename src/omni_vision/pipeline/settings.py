@@ -85,6 +85,8 @@ def _check_data(cfg: Mapping[str, Any]) -> None:
     OmniDataModule(data, seed=int(cfg["seed"])).loader([])  # type: ignore[arg-type]
     if "root" in data and not Path(data["root"]).is_dir():
         raise ConfigError(f"data.root is not a folder: {data['root']}")
+    if data.get("num_train") == 0:
+        raise ConfigError("data.num_train is 0, so there is nothing to train on")
     if data.get("num_val") == 0 and cfg["trainer"].get("limit_val_batches") != 0:
         raise ConfigError(
             "data.num_val is 0, so the stage would have no best.ckpt; "
@@ -106,6 +108,11 @@ def _try_detectors(cfg: Mapping[str, Any], model: OmniModel) -> None:
     tasks = {name: task for name, task in tasks.items() if task.reads_bev}
     if not tasks:
         return
+    if distilled := [name for name, task in model.tasks.items() if cast(Task, task).teacher]:
+        raise ConfigError(
+            f"tasks.{distilled[0]} has a teacher, but teachers cannot read the images of several "
+            "cameras that model.bev_encoder needs"
+        )
     settings = {k: v for k, v in cfg["data"].items() if k not in LOADER_KEYS}
     dataset: Any = build("dataset", settings, path="data", split="train", seed=int(cfg["seed"]))
     # One sample need not have every class.
