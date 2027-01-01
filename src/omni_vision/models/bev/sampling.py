@@ -33,6 +33,11 @@ def is_seen(pixels: Tensor, depth: Tensor, image_size: tuple[int, int]) -> Tenso
     return (depth > 0) & (u >= -0.5) & (u < w - 0.5) & (v >= -0.5) & (v < h - 0.5)
 
 
+def limit(grid: Tensor, edge: Tensor) -> Tensor:
+    """``grid.clamp(-edge, edge)``, in a form that CoreML can convert (ADR-0007)."""
+    return torch.maximum(torch.minimum(grid, edge), -edge)
+
+
 def sample_level(level: Tensor, stride: int, pixels: Tensor, seen: Tensor) -> Tensor:
     """Features ``[B, N, C, P]`` of a map ``[B*N, C, h, w]`` at the pixels ``[B, N, P, 2]``.
 
@@ -41,12 +46,11 @@ def sample_level(level: Tensor, stride: int, pixels: Tensor, seen: Tensor) -> Te
     """
     b, n = pixels.shape[:2]
     h, w = level.shape[-2:]
-    covered = stride * torch.tensor([w, h], device=pixels.device)  # can exceed the image
+    size = torch.tensor([w, h], device=pixels.device, dtype=torch.float32)
     with torch.autocast(pixels.device.type, enabled=False):
-        grid = (pixels.float() + 0.5) / covered * 2 - 1
+        grid = (pixels.float() + 0.5) / (stride * size) * 2 - 1  # the map can exceed the image
         # Up to the outer cell centers: beyond them, grid_sample blends the map with zeros.
-        edge = 1 - 1 / torch.tensor([w, h], device=pixels.device)
-        grid = grid.clamp(-edge, edge)
+        grid = limit(grid, 1 - 1 / size)
         grid = torch.where(seen.unsqueeze(-1), grid, OUTSIDE)
         out: Tensor = nnf.grid_sample(
             level.float(), grid.flatten(0, 1).unsqueeze(2), align_corners=False

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import reduce
 
+import torch
 from torch import Tensor, nn
 
 from omni_vision.core.contracts import check_positive
@@ -50,10 +52,11 @@ class IpmEncoder(BevEncoder):
         rows, columns, heights = self.points.shape[:3]
         pixels, depth = project(self.points.flatten(0, 2), views.ego2img)
         seen = is_seen(pixels, depth, views.image_size)
-        total = depth.new_zeros(())
-        for level, stride in zip(levels, self.level_strides, strict=True):
-            total = total + sample_level(level, stride, pixels, seen).sum(1)  # over the cameras
-        mean = total / (len(levels) * seen.sum(1).clamp(min=1).unsqueeze(1))
+        sums = [
+            sample_level(level, stride, pixels, seen).sum(1)  # over the cameras
+            for level, stride in zip(levels, self.level_strides, strict=True)
+        ]
+        mean = reduce(torch.add, sums) / (len(levels) * seen.sum(1).clamp(min=1).unsqueeze(1))
         return mean.reshape(*mean.shape[:2], rows, columns, heights).movedim(-1, 1).flatten(1, 2)
 
     def forward(self, levels: list[Tensor], views: ViewGeometry) -> Tensor:
