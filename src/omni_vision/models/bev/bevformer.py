@@ -44,8 +44,12 @@ class SeenQueries:
         b, n = seen.shape[:2]
         pixels, seen = pixels.view(b * n, -1, heights, 2), seen.view(b * n, -1, heights)
         hit = seen.any(-1)
-        length = max(1, int(hit.sum(1).max()))
-        index = hit.int().argsort(dim=1, descending=True, stable=True)[:, :length]
+        # Unlike int() and a stable sort, these can be exported (ADR-0007).
+        length = torch.sym_max(1, hit.sum(1).max().item())
+        # Seen cells first, then by number. No two keys are equal, so any sort gives this order.
+        cells = hit.shape[1]
+        key = hit.int() * cells - torch.arange(cells, device=hit.device, dtype=torch.int32)
+        index = key.argsort(dim=1, descending=True)[:, :length]
         rows = torch.arange(b * n, device=index.device)[:, None]
         return cls(index, pixels[rows, index], seen[rows, index], n)
 

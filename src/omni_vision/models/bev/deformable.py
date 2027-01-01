@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from functools import reduce
 
 import torch
 import torch.nn.functional as nnf
@@ -80,25 +81,31 @@ class DeformableAttention(nn.Module):
                 f"the attention is built for {levels} maps and {refs} reference points, "
                 f"got {len(maps)} and {reference.shape[2]}"
             )
-        offsets = self.offsets(query).view(b, q, *self.shape, 2)
-        weights = self.weights(query).view(b, q, heads, -1).softmax(-1).view(b, q, *self.shape)
+        looks = refs * points  # per head and level
+        # CoreML allows at most 5 dimensions (ADR-0007).
+        offsets = self.offsets(query).view(b, q, heads, levels, 2 * looks)
+        # Keep this softmax at 3 dimensions: with 4, CoreML gives wrong values on the CPU.
+        weights = self.weights(query).view(b, q * heads, -1).softmax(-1)
         reference = reference.float()
         if seen is not None:
-            weights = weights * seen[:, :, None, None, :, None]
+            weights = weights.view(b, q, heads * levels, refs, points) * seen[:, :, None, :, None]
             reference = torch.where(seen.unsqueeze(-1), reference, 0.0)  # it can be inf
-        weights = weights.permute(0, 2, 1, 3, 4, 5)  # [B, heads, Q, levels, R, points]
-        out = query.new_zeros(())
+        weights = weights.view(b, q, heads, levels, looks)
+        reference = reference.unsqueeze(3).expand(-1, -1, -1, points, -1)
+        reference = reference.reshape(b, 1, q, looks, 2)  # the same for all heads
+        sums = []
         for i, (level, stride) in enumerate(zip(maps, strides, strict=True)):
             h, w = level.shape[-2:]
             value = self.value(level).reshape(b * heads, dims // heads, h, w)
             # Positions stay in float32 under autocast, where the offsets are in half precision.
             cells = (reference + 0.5) / stride  # the map covers 0 to (w, h)
-            where = cells[:, :, None, :, None] + offsets[:, :, :, i].float()
-            grid = where / torch.tensor([w, h], device=where.device) * 2 - 1
-            grid = grid.transpose(1, 2).reshape(b * heads, q, refs * points, 2)
+            offset = offsets[:, :, :, i].float().transpose(1, 2).reshape(b, heads, q, looks, 2)
+            grid = (cells + offset) / torch.tensor([w, h], device=cells.device) * 2 - 1
+            grid = grid.reshape(b * heads, q, looks, 2)
             sampled = nnf.grid_sample(value.float(), grid, align_corners=False)
             sampled = sampled.to(value.dtype)  # it is kept for the backward pass
-            weight = weights[:, :, :, i].reshape(b * heads, 1, q, refs * points)
-            out = out + (sampled * weight).sum(-1)
+            weight = weights[:, :, :, i].transpose(1, 2).reshape(b * heads, 1, q, looks)
+            sums.append((sampled * weight).sum(-1))
+        out = reduce(torch.add, sums)
         result: Tensor = self.output(out.view(b, dims, q).transpose(1, 2).to(query.dtype))
         return result
