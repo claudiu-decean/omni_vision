@@ -51,7 +51,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC44 | AC5.5 | integration | test_export_detector_is_rejected | tests/integration/test_eval_detector.py | green |
 | TC45 | AC6.1 | integration | test_mps_detector_smoke_frozen_and_finetuned (marker mps) | tests/integration/test_mps_smoke.py | green |
 | TC46 | AC6.1 | e2e (manual) | full pipeline on the M6, 1 epoch per stage, both modes | evidence in status.md | planned |
-| TC47 | AC6.2 | e2e (manual) | overfit 10 nuScenes samples to mAP ≥ 0.5 | evidence in status.md | planned |
+| TC47 | AC6.2 | e2e (manual) | overfit 10 nuScenes samples to mAP ≥ 0.5 | evidence in status.md | green |
 | TC48 | NFR numerics | unit | test_geometry_stays_float32_under_autocast | tests/unit/test_geometry.py | green |
 | TC49 | NFR security | unit | test_stage_command_without_shell_and_redacted_state | tests/unit/test_pipeline_state.py | green |
 | TC50 | NFR perf-CI | CI | `ci` job under 5 minutes | .github/workflows/ci.yml | planned |

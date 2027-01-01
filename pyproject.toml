@@ -36,6 +36,7 @@ dev = [
   "pytest-cov>=6.2",
   "pip-audit>=2.9",
   "pre-commit>=4.3",
+  "pytest-xdist>=3.8",
 ]
 
 [tool.uv]
@@ -100,6 +101,7 @@ module = ["timm.*", "hydra.*", "torchvision.*", "coremltools.*", "onnxruntime.*"
 ignore_missing_imports = true
 
 [tool.coverage.run]
+core = "sysmon"  # much faster than the default
 omit = ["*/__main__.py"]  # thin entry point; keep logic in the package
 
 [tool.pytest.ini_options]

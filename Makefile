@@ -9,6 +9,7 @@ TORCH ?= cpu
 # for PyPI's default (CUDA) build on Linux.
 EXTRAS := --extra $(TORCH) --extra export
 RUN := uv run $(EXTRAS)
+WORKERS ?= 4
 
 setup: ## Install dependencies (incl. dev); TORCH=cpu|cu132 selects the torch build on Linux
 	uv sync $(EXTRAS) --dev
@@ -24,9 +25,9 @@ format: ## Auto-format and fix
 typecheck: ## Static type checking
 	$(RUN) mypy src tests scripts
 
-test: ## Run tests with coverage (asserts the selected torch build first)
+test: ## Run tests with coverage in WORKERS=4 processes (asserts the selected torch build first)
 	$(RUN) python scripts/check_torch.py $(TORCH)
-	$(RUN) pytest
+	$(RUN) pytest -n $(WORKERS)
 
 build: ## Build sdist + wheel, and check the wheel ships the config tree
 	rm -rf dist
