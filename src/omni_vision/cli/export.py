@@ -41,6 +41,8 @@ def export(cfg: DictConfig) -> ExportResult:
         raise RuntimeError("CoreML export needs macOS; use format=onnx on this machine")
 
     student = load_student(cfg.ckpt)
+    if student.model.bev_encoder is not None:
+        raise ConfigError("exporting a detector (model.bev_encoder) is not supported yet")
     wrapper = ExportWrapper(student.model).eval()
     h, w = student.cfg["data"]["image_size"]
     image = torch.rand(1, 3, h, w, generator=torch.Generator().manual_seed(0))

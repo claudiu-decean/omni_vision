@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import Any, Self, cast
 
 import torch
@@ -141,6 +142,20 @@ class OmniModel(nn.Module):
         f.bev = cast(nn.Module, self.bev_encoder)(f.levels, f.views)
         return f
 
+    @contextmanager
+    def _noise_free(self) -> Iterator[None]:
+        """Eval mode for all but the fusion and the tasks: no dropout, as when the detector is used,
+        and no batch norm statistics, which the current frame already updates."""
+        parts = (self.encoders, self.neck, cast(nn.Module, self.bev_encoder))
+        modes = [(m, m.training) for part in parts for m in part.modules()]
+        for module, _ in modes:
+            module.training = False
+        try:
+            yield
+        finally:
+            for module, mode in modes:
+                module.training = mode
+
     def _fuse(self, bev: Tensor, earlier: Tensor, inputs: Mapping[str, Tensor]) -> Tensor:
         for key in (EGO_MOTION, HISTORY_VALID):
             if key not in inputs:
@@ -151,7 +166,7 @@ class OmniModel(nn.Module):
                 f"model.temporal was built for {self.history} earlier frames, but the images have "
                 f"{k}; data.history must be the same as in training"
             )
-        with torch.no_grad():
+        with torch.no_grad(), self._noise_free():
             frames = self._frame_features(
                 earlier.flatten(0, 1), inputs[EGO2IMG][:, :-1].flatten(0, 1)
             )

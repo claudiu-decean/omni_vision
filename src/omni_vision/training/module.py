@@ -206,8 +206,10 @@ class OmniLightningModule(pl.LightningModule):
         """Name what was added to or removed from the model since the checkpoint was written."""
 
         def parts(keys: Iterable[str]) -> set[str]:
-            names = [k.removeprefix("model.").split(".") for k in keys if k.startswith("model.")]
-            return {".".join(n[:2]) if n[0] in ("tasks", "encoders") else n[0] for n in names}
+            split = [k.split(".") for k in keys]
+            names = [n[1:] for n in split if n[0] == "model"]
+            found = {".".join(n[:2]) if n[0] in ("tasks", "encoders") else n[0] for n in names}
+            return found | {"model.loss_weighting" for n in split if n[0] == "weighting"}
 
         ours, theirs = parts(self.state_dict()), parts(state)
         if new := sorted(ours - theirs):
@@ -233,6 +235,15 @@ class OmniLightningModule(pl.LightningModule):
         another module's weights without an error.
         """
         self._check_same_modules(checkpoint["state_dict"])
+        theirs, ours = (
+            (c.get("model", {}).get("temporal") or {}).get("history") or []
+            for c in (checkpoint.get("hyper_parameters", {}), self.cfg)
+        )
+        if theirs != ours:  # the same shapes, but another time between the frames
+            raise ConfigError(
+                f"the checkpoint was trained with data.history={theirs}, and this run has {ours}; "
+                "resume with the same"
+            )
         saved = sorted(checkpoint.get("hyper_parameters", {}).get("freeze") or [])
         if saved != sorted(self.cfg.get("freeze") or []):
             raise ConfigError(

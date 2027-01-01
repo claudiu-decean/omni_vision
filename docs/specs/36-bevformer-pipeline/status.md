@@ -1,7 +1,7 @@
 # Status: 36 Staged pipeline with BEVFormer v2
 
 - **Track:** Full (epic + sub-issues)
-- **Current phase:** Build T9
+- **Current phase:** Build T10
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/36
@@ -52,6 +52,9 @@
 | 2027-01-01 | Build T8.2 (#44) | green | The perspective head alone, 1280 steps on synthetic scenes: on unseen samples the median depth error is about 5% and 84% of the headings are within 30 degrees. On nuScenes-mini at 448x800, fine-tuning on MPS takes 2.42 s per step instead of 2.29 and 9.1 GB instead of 8.0. At the first step the gradient of the image encoder is 4.2 instead of 1.0 |
 | 2027-01-01 | PR review #73 | approved | One round by a separate reviewer agent. The loss equals its own implementation, and it trained with two processes, mixed precision, EMA and a frozen encoder. Its findings (an unclear error when an older detector run is resumed, missing tests) are fixed in the T9 PR |
 | 2027-01-01 | Build T9 (#45) | green | The fusion alone, trained on toy maps with a moving and turning car, finds the speed of objects with an error of 0.13 m/s (1.21 without history, 0.85 without the ego motion). In a small detector on synthetic scenes (512 samples, 40 epochs, 2 m cells), speed is hard to learn: with the default `velocity_weight` of 0.2 the error stays that of always predicting 0 (1.52 m/s), and with 2.0 it is 1.30 instead of 1.51. On nuScenes-mini at 448x800, fine-tuning on MPS takes 2.67 s per step instead of 2.40, with the same 9.1 GB |
+| 2027-01-01 | Longer speed test (#45) | done | The small detector of T9 with `velocity_weight=2.0`, 120 instead of 40 epochs: the speed error on unseen synthetic samples is 0.84 m/s, against 1.49 for always predicting 0 |
+| 2027-01-01 | PR review #74 | approved | One round by a separate reviewer agent. The warp equals its own implementation, and the gradients equal those of a reference that computes the earlier maps apart. Its findings (resuming with another earlier frame, dropout in the earlier frames) are fixed in the T10 PR |
+| 2027-01-01 | Build T10 (#46) | green | `cli.eval` on the detector trained on nuScenes-mini, with the official split: nuscenes-devkit 1.2.0 reads the results file and gives mAP 0.0675 and NDS 0.0674; ours are 0.0675 and 0.0673. The difference is the rule that leaves out bicycles in bike racks (without it, the devkit gives NDS 0.0673), and the tilt of the car. These scores are too good, because the detector was trained on those scenes; the run says so |
 
 ## Decisions
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.

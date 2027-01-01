@@ -59,18 +59,21 @@ def resolve_run_config(cfg: DictConfig) -> tuple[dict[str, Any], DeviceChoice]:
     return plain, choice
 
 
-def warn_about_leaks(runs: Sequence[Mapping[str, Any]], cfg: Mapping[str, Any]) -> None:
-    """Warn if ``runs``, the data history of ``init.ckpt``, saw data that ``cfg`` validates on."""
+def warn_about_leaks(
+    runs: Sequence[Mapping[str, Any]], cfg: Mapping[str, Any], ckpt: str = "init.ckpt"
+) -> None:
+    """Warn if ``runs``, the data history of ``ckpt``, saw data that ``cfg`` validates on."""
     found: set[str] = set()
     for run in runs:
         try:
             found.update(leaks(run, cfg))
         except ConfigError as err:  # it used a dataset that is not known here
-            log.warning("cannot tell whether init.ckpt has seen the validation data: %s", err)
+            log.warning("cannot tell whether %s has seen the validation data: %s", ckpt, err)
     if seen := sorted(found):
         log.warning(
-            "init.ckpt was trained on data that this run validates on, so its scores will be "
+            "%s was trained on data that this run validates on, so its scores will be "
             "too good: %s. Use the same data split as that run",
+            ckpt,
             ", ".join(seen[:5]) + (", ..." if len(seen) > 5 else ""),
         )
 

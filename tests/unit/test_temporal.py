@@ -10,9 +10,10 @@ from torch import Tensor
 from omni_vision.components import build
 from omni_vision.core.errors import ConfigError, MissingModalityError
 from omni_vision.core.geometry import invert_rigid, rigid_transform
+from omni_vision.core.registry import REGISTRY
 from omni_vision.data.datamodule import collate
 from omni_vision.models.bev.sampling import cell_centers
-from omni_vision.models.bev.temporal import warp_bev
+from omni_vision.models.bev.temporal import WarpConcatFusion, warp_bev
 from omni_vision.models.omni import OmniModel, build_model
 
 RANGE = (-20.0, -12.0, -2.0, 20.0, 12.0, 4.0)
@@ -170,6 +171,39 @@ def test_samples_keep_their_own_history() -> None:
     assert both is not None
     assert alone is not None
     torch.testing.assert_close(both[1:], alone, atol=1e-4, rtol=1e-4)
+
+
+def test_earlier_frames_run_without_dropout_and_leave_the_modes_alone() -> None:
+    model, batch = _model([-1]).train(), _batch([-1])
+    model.freeze(["neck"])
+    before = {name: m.training for name, m in model.named_modules()}
+    assert model.bev_encoder is not None
+    assert model.temporal is not None
+    seen = []
+    parts = (model.encoders["image"], model.bev_encoder, model.temporal)
+    for part in parts:
+        part.register_forward_hook(
+            lambda m, *_: seen.append((type(m).__name__, {c.training for c in m.modules()}))
+        )
+    model(batch)
+    image, bev, fusion = (type(p).__name__ for p in parts)
+    now, earlier = {True}, {False}
+    expected = [(image, now), (bev, now), (image, earlier), (bev, earlier), (fusion, now)]
+    assert seen == expected
+    assert {name: m.training for name, m in model.named_modules()} == before
+
+
+def test_the_tasks_get_the_channels_of_the_fusion(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Wider(WarpConcatFusion):
+        def __init__(self, in_channels: int, **kw: Any) -> None:
+            super().__init__(in_channels, **kw)
+            self.out_channels = 2 * in_channels
+
+        def forward(self, *args: Tensor) -> Tensor:
+            return super().forward(*args).repeat(1, 2, 1, 1)
+
+    monkeypatch.setitem(REGISTRY._items["temporal"], "warp_concat", Wider)
+    assert _model([-1])(_batch([-1]))["boxes"]["logits"].shape == (1, 2, 4, 3)
 
 
 def test_data_that_does_not_fit_is_named() -> None:

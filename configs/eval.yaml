@@ -10,6 +10,8 @@ defaults:
 ckpt: ???
 weights: auto     # auto (EMA if the checkpoint has it) | ema | raw
 pca_samples: 8    # validation images to draw; 0 writes none
+bev_samples: 8    # for a detector: validation samples to draw from above
+bev_score: 0.3    # draw the detections from this score on
 run_name: eval
 out_dir: outputs/eval
 data: {}

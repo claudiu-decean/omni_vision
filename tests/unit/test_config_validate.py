@@ -54,3 +54,14 @@ def test_compose_leaves_a_running_hydra_app_as_it_was() -> None:
         with pytest.raises(HydraException):
             compose(["no_such_setting=1"])
         assert GlobalHydra.instance().hydra is running
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [["model.temporal.history=[-2]"], ["model.temporal=null"], ["model.temporal.history=[]"]],
+)
+def test_the_model_must_fuse_the_earlier_frames_of_the_data(changes: list[str]) -> None:
+    with pytest.raises(ConfigError, match=r"data\.history is \[-1\], but model\.temporal\.history"):
+        validate(compose(["experiment=bevformer_v2", *changes]))
+    validate(compose(["experiment=bevformer_v2", "data.history=[]", "model.temporal=null"]))
+    validate(compose(["experiment=bevformer_v2", "data.history=[-4,-1]"]))
