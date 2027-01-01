@@ -7,12 +7,14 @@ relative to the car, goes to the GPU as float32.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 import torch
 from torch import Tensor
 
 MIN_DEPTH = 1e-5
+CAMERA_HEIGHT = 1.5  # of camera_ring, in meters
 
 
 def quaternion_matrix(q: Sequence[float]) -> Tensor:
@@ -87,3 +89,27 @@ def project(points: Tensor, ego2img: Tensor) -> tuple[Tensor, Tensor]:
         camera = points @ rotation.transpose(-1, -2) + translation.unsqueeze(-2)
         depth = camera[..., 2]
         return camera[..., :2] / depth.clamp(min=MIN_DEPTH).unsqueeze(-1), depth
+
+
+def camera_ring(count: int, image_size: tuple[int, int]) -> Tensor:
+    """``ego2img`` ``[N, 4, 4]`` of ``count`` cameras around the car, looking outwards."""
+    h, w = image_size
+    # Each camera covers a little more than its share of the circle.
+    focal = w / 2 / math.tan(min(math.pi / count * 1.1, math.radians(75)))
+    k = [[focal, 0.0, (w - 1) / 2], [0.0, focal, (h - 1) / 2], [0.0, 0.0, 1.0]]
+    identity = torch.eye(4, dtype=torch.float64)
+    matrices = []
+    for i in range(count):
+        c, s = (f(-math.pi / count * i) / 2 for f in (math.cos, math.sin))
+        matrices.append(
+            ego_to_image(
+                intrinsics=k,
+                ego_from_camera=rigid_transform(
+                    [c + s, -c - s, c - s, s - c], [0.0, 0.0, CAMERA_HEIGHT]
+                ),
+                global_from_ego=identity,
+                global_from_reference=identity,
+                image=identity,
+            )
+        )
+    return torch.stack(matrices).float()

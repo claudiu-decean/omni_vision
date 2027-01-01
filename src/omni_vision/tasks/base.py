@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Any
 
 from torch import Tensor, nn
@@ -23,6 +24,10 @@ class Task(nn.Module):
     # True: built with in_channels and level_strides of the neck's feature levels instead. Such a
     # task trains the image encoder directly.
     reads_levels: bool = False
+    # True: the task only helps training, so an exported model leaves it out.
+    training_only: bool = False
+    # Columns of the last axis of an exported output that hold angles, by output name.
+    export_angles: Mapping[str, int] = MappingProxyType({})
     # Filled by update_epoch_metric() for each validation batch; its values are logged as
     # val/<task>/<name> once the epoch has ended, over all processes.
     epoch_metric: Metric | None
@@ -45,6 +50,10 @@ class Task(nn.Module):
 
     def forward(self, f: Features) -> TaskOutput:
         raise NotImplementedError
+
+    def export_outputs(self, out: TaskOutput) -> dict[str, Tensor]:
+        """What an exported model returns for this task. Default: all outputs."""
+        return dict(out)
 
     def targets(self, batch: Batch, teachers: Mapping[str, TeacherOutput]) -> Any:
         """What :meth:`loss` and :meth:`metrics` compare the output with. Default: the teacher's

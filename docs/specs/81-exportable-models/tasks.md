@@ -19,17 +19,18 @@ Verify command (all tasks): `make lint typecheck test`, on a Mac, because CI doe
 ## T2: `cli.export` accepts detectors, in ONNX (covers AC1.1–AC1.5)
 - Depends on: T1
 ### T2.1 Example cameras
-- [ ] Move the camera ring to `core/geometry.camera_ring`; `synthetic_multiview` uses it. Its existing tests stay green.
+- [x] Move the camera ring to `core/geometry.camera_ring`; `synthetic_multiview` uses it. Its existing tests stay green.
 ### T2.2 Task outputs
-- [ ] Failing tests: TC4, TC5. Implement D2 in `tasks/{base,detect_3d,perspective_3d}.py`.
+- [x] Failing tests: TC4, TC5. Implement D2 in `tasks/{base,detect_3d,perspective_3d}.py`.
 ### T2.3 Exporter
-- [ ] Failing tests: TC6, TC7, TC8, TC11, TC12. Implement D3 in `models/omni.py`, `export/{wrapper,onnx}.py`, `cli/export.py`. TC9 stays green.
+- [x] Failing tests: TC6, TC7, TC8, TC11, TC12. Implement D3 in `models/omni.py`, `export/{wrapper,onnx}.py`, `cli/export.py`. TC9 stays green.
 
 ## T3: Detectors in CoreML (covers AC1.6, AC1.7, AC2.1)
 - Depends on: T2
 - [ ] Failing tests: TC16, TC18, TC19, TC10. Show that TC18 fails with the 4-D softmax.
 - [ ] Implement `static_shapes`, the operation names, and parity on both sets of compute units in `models/bev/{base,bevformer}.py` and `export/coreml.py`; `precision: null` in `configs/export.yaml` and `cli/export.py`.
-- [ ] Mark AC5.5 and TC44 of spec 36 as replaced by this spec.
+- [ ] Mark AC5.5 and TC44 of spec 36 as replaced by this spec (T2 already accepts detectors in ONNX).
+- [ ] The review of #87 could not reproduce the softmax fault with one attention alone: TC18 may need the full-size setup.
 
 ## T4: Every experiment is tested (covers AC2.2)
 - Depends on: T2
@@ -39,6 +40,7 @@ Verify command (all tasks): `make lint typecheck test`, on a Mac, because CI doe
 ## T5: Verify all ACs end-to-end and update docs
 - Depends on: T3, T4
 - [ ] TC14 with the real configs and a trained detector, in both formats; TC15. Record both in `status.md`.
+- [ ] Delete the copies of the earlier code in `tests/unit/test_bev_rewrites.py`; keep the lookup test.
 - [ ] Docs: `README.md` (export a detector), `AGENTS.md` (remove "detectors cannot be exported yet"), `docs/add-a-component.md` (the export rules).
 
 ## Coverage check

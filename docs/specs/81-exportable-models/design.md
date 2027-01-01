@@ -88,6 +88,7 @@ The shapes and values of `SeenQueries` do not change. `find(..., all_cells=True)
 ```python
 class Task(nn.Module):
     training_only: bool = False      # True: left out of an exported model
+    export_angles: Mapping[str, int] = {}   # output name -> column that holds an angle
     def export_outputs(self, out: TaskOutput) -> dict[str, Tensor]:
         """What an exported model returns for this task. Default: all outputs."""
         return dict(out)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import Any
 
 import torch
@@ -41,6 +42,7 @@ class Detect3DTask(Task):
     """
 
     reads_bev = True
+    export_angles = MappingProxyType({"boxes": 6})  # the yaw
 
     def __init__(
         self,
@@ -85,6 +87,13 @@ class Detect3DTask(Task):
     def forward(self, f: Features) -> TaskOutput:
         out: TaskOutput = self.head(f.bev)
         return out
+
+    def export_outputs(self, out: TaskOutput) -> dict[str, Tensor]:
+        """``scores`` [B,Q,classes] and decoded ``boxes`` [B,Q,9] of the last layer. No top-k."""
+        return {
+            "scores": out["logits"][-1].float().sigmoid(),
+            "boxes": decode_boxes(out["boxes"][-1].float()),
+        }
 
     def targets(self, batch: Batch, teachers: Mapping[str, TeacherOutput]) -> Target:
         """The labeled boxes whose center is inside the BEV."""
