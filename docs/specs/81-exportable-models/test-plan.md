@@ -10,7 +10,7 @@ IDs restart at TC1 for this spec.
 | TC2 | AC2.3 | unit, `mps` | test_lookup_equals_the_stable_sort_on_mps | tests/unit/test_bev_rewrites.py | green |
 | TC3 | AC2.1 | contract | test_component_exports_to_onnx[neck, bev_encoder, temporal, head] | tests/contracts/test_components.py | green |
 | TC16 | AC2.1 | contract, macOS | test_component_exports_to_coreml[the same] (CPU alone and all units) | tests/contracts/test_components.py | green |
-| TC17 | AC2.3 | unit | test_{attention,ipm,warp}_equals_the_earlier_code (bit-identical) | tests/unit/test_bev_rewrites.py | green |
+| TC17 | AC2.3 | unit | test_{attention,ipm,warp}_equals_the_earlier_code (bit-identical) | tests/unit/test_bev_rewrites.py | passed in T1; removed in T5 with its copies of the earlier code |
 | TC18 | AC1.6 | integration, macOS | test_attention_is_right_on_the_coreml_cpu. Full-size attention with random, non-zero weights; must fail with the 4-D softmax | tests/integration/test_export_detector.py | green |
 | TC19 | AC1.6 | integration, macOS | test_detector_coreml_matches_pytorch[bevformer_v2, ipm; with and without history; CPU alone and all units; two rigs] | tests/integration/test_export_detector.py | green |
 | TC4 | AC1.3, AC1.4 | unit | test_a_task_exports_all_its_outputs_unless_it_says_otherwise, test_training_only_tasks_are_left_out | tests/unit/test_export.py | green |

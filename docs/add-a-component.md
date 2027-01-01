@@ -28,6 +28,20 @@ uses it. This adds a BEV encoder; the other groups work the same way.
    a BEV cell must depend most on the camera that sees it, for example.
 5. **Use it:** `make train ARGS="experiment=bevformer_v2 model/bev_encoder=my_encoder"`.
 
+## It must export
+Every neck, BEV encoder, temporal fusion and head must export to ONNX and CoreML
+([ADR-0007](adr/0007-components-must-be-exportable.md)). The tests in
+`tests/contracts/test_components.py` export each one, and `tests/integration/test_export.py`
+exports the model of every file in `configs/experiment/`.
+
+- Do not turn a tensor value into a Python number with `int()`: the export fixes it. For a size that
+  depends on the data, use `torch.sym_max(1, x.item())`.
+- Do not use a stable sort. Make the keys unequal instead.
+- CoreML allows at most 5 dimensions, and needs sizes that do not depend on the data: a BEV encoder
+  must give them when `static_shapes` is true.
+- Apply an attention's softmax to 3 dimensions. With 4, CoreML gave wrong values on the CPU.
+- The CoreML tests run only on macOS, and CI runs on Linux: run `make test` on a Mac too.
+
 A module that lacks an attribute stops the run while the model is built. The error names the config
 key and the attribute.
 

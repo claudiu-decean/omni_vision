@@ -72,6 +72,32 @@ detector is in `configs/experiment/bevformer_v2.yaml`. You can swap any part, fo
 [how to add your own](docs/add-a-component.md). nuScenes-mini is too small for good scores: it shows
 that everything works, and real quality needs the full dataset.
 
+### Export the detector
+```bash
+make export ARGS="ckpt=<run dir>/detector/checkpoints/best.ckpt format=onnx"   # or format=coreml on macOS
+```
+The file takes one sample, without a batch axis, and the export checks it against PyTorch.
+
+| Input | Shape | Content |
+|---|---|---|
+| `image` | `[T,N,3,H,W]` | RGB in [0, 1]; the current frame is last |
+| `ego2img` | `[T,N,4,4]` | each frame's own ego frame (at its lidar time) to pixels of `image` |
+| `ego_motion` | `[T-1,4,4]` | current ego frame to each earlier ego frame |
+| `history_valid` | `[T-1]` | is there such a frame? bool in ONNX, int32 (0 or 1) in CoreML |
+
+The two last inputs exist only with history (`data.history`). The outputs are
+`detect_3d.scores` `[queries, classes]`, one score for each class of `DETECTION_CLASSES` in
+`core/boxes.py`, and `detect_3d.boxes` `[queries, 9]`: `x, y, z, width, length, height, yaw, vx, vy`
+in the current ego frame. There is no top-k or suppression, so pick the boxes by score.
+
+- **Cameras:** as many and in the same order as `data.cameras` in training. Their calibration is an
+  input, so another car needs no new export.
+- **Images:** preprocess them as in training: resize so they cover `H`×`W` at their own aspect ratio,
+  then crop the center.
+- **After a resize, change `ego2img` too:** multiply `eval_image_matrix((height, width), (H, W))`
+  from `data/transforms.py` by the matrix for the full-size image.
+- **CoreML** detectors are fp32 only; fp16 is refused.
+
 For an NVIDIA GPU, see the [cloud GPU runbook](docs/runbooks/cloud-gpu.md).
 
 **Secrets:** pass `HF_TOKEN`, `WANDB_API_KEY` and tracker passwords through environment variables,

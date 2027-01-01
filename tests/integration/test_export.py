@@ -98,8 +98,9 @@ def _shrunk(experiment: str) -> dict[str, Any]:
     """
     cfg: Any = OmegaConf.to_container(compose([f"experiment={experiment}"]), resolve=True)
     model = cfg["model"]
-    if "pretrained" in model["encoders"]["image"]:
-        model["encoders"]["image"]["pretrained"] = False  # nothing is downloaded
+    image = model["encoders"]["image"]
+    if image["name"] == "timm_image" or "pretrained" in image:  # its default is True
+        image["pretrained"] = False  # nothing is downloaded
     bev = model.get("bev_encoder") or {}
     heads = [t["head"] for t in cfg["tasks"].values() if "head" in t]
     # 8 channels for each head of the attentions, whatever their number
