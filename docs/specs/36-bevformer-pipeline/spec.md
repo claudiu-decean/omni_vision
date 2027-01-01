@@ -98,7 +98,7 @@ As an ML engineer, I want the same pipeline on a Mac and on NVIDIA GPUs.
 
 ## Constraints and dependencies
 - nuScenes-mini is on disk and includes annotations: 323 train and 81 val samples with the official split. It is enough to prove the pipeline, not to judge generalization.
-- The default backbone stage needs DINOv3 access, which is still pending (issue #12). Until then, run it with SigLIP2 only (`~tasks.distill_dinov3`).
+- The default backbone stage needs DINOv3 access, which the owner has since 2026-12-31 (issue #12). Without it, run it with SigLIP2 only (`~tasks.distill_dinov3`).
 - `nuscenes-devkit` 1.2.0 requires `numpy<2`, and this repo uses numpy 2.5, so it cannot be a dependency.
 - New direct dependency: `scipy` (matching). It is already installed through mlflow. Approved 2026-12-30.
 
