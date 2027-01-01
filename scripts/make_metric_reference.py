@@ -1,4 +1,4 @@
-"""Write tests/data/nuscenes_metric.json: random boxes and what nuscenes-devkit makes of them.
+"""Write tests/reference/nuscenes_metric.json: random boxes and their scores by nuscenes-devkit.
 
 The devkit needs numpy<2, so it runs in its own environment:
     uv run --isolated --no-project --python 3.12 --with nuscenes-devkit==1.2.0 \
@@ -28,7 +28,7 @@ from nuscenes.eval.detection.data_classes import (  # type: ignore[import-not-fo
 )
 from pyquaternion import Quaternion  # type: ignore[import-not-found]
 
-OUT = Path(__file__).resolve().parents[1] / "tests" / "data" / "nuscenes_metric.json"
+OUT = Path(__file__).resolve().parents[1] / "tests" / "reference" / "nuscenes_metric.json"
 CLASSES = (
     "car",
     "truck",

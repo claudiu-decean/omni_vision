@@ -1,7 +1,7 @@
 """``nuscenes_detection``: mAP, NDS and the true-positive errors of the nuScenes benchmark.
 
 Written after nuscenes-devkit 1.2.0 (Apache-2.0), ``eval/detection``, with its settings
-``detection_cvpr_2019``. ``tests/data/nuscenes_metric.json`` holds values computed by the devkit.
+``detection_cvpr_2019``. ``tests/reference/nuscenes_metric.json`` has the devkit's values.
 """
 
 from __future__ import annotations

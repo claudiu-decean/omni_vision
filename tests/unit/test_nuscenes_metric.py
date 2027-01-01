@@ -9,7 +9,7 @@ import torch
 from omni_vision.components import build
 from omni_vision.core.boxes import DETECTION_CLASSES
 
-REFERENCE = Path(__file__).parents[1] / "data" / "nuscenes_metric.json"
+REFERENCE = Path(__file__).parents[1] / "reference" / "nuscenes_metric.json"
 CAR, PEDESTRIAN, BARRIER = 0, 5, 9
 
 
