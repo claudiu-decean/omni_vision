@@ -187,6 +187,8 @@ def test_earlier_frames_may_be_listed_in_any_order(tmp_path: Path) -> None:
 def test_data_without_samples_or_with_unknown_classes_is_refused(
     detector: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _eval(detector, tmp_path, "bev_samples=1")
+    before = {p: p.stat().st_mtime_ns for p in tmp_path.rglob("*")}
     with pytest.raises(ConfigError, match="no validation samples"):
         _eval(detector, tmp_path, "+data.num_val=0")
     get = SyntheticMultiviewDataset.__getitem__
@@ -198,20 +200,31 @@ def test_data_without_samples_or_with_unknown_classes_is_refused(
     monkeypatch.setattr(SyntheticMultiviewDataset, "__getitem__", unknown)
     with pytest.raises(ValueError, match=r"detect_3d\.num_classes is 3.*label 4"):
         _eval(detector, tmp_path)
+    assert {p: p.stat().st_mtime_ns for p in tmp_path.rglob("*")} == before
 
 
-def test_files_of_an_earlier_evaluation_are_removed(detector: Path, tmp_path: Path) -> None:
-    for folder in ("bev", "pca"):
-        (tmp_path / folder).mkdir()
-        (tmp_path / folder / "003-old.png").touch()
-    (tmp_path / "results_other.json").touch()
-    (tmp_path / "bev" / "notes.png").touch()  # not written by an evaluation
-    _eval(detector, tmp_path, "bev_samples=1")
-    found = {str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")}
-    assert found == {
-        *("bev", "bev/000-detect_3d.png", "bev/notes.png"),
-        *("eval.json", "results_detect_3d.json"),
-    }
+def test_only_files_of_the_earlier_evaluation_are_removed(detector: Path, tmp_path: Path) -> None:
+    out = tmp_path / "eval"
+    _eval(detector, out, "bev_samples=3")
+    mine = ["results_summary.json", "notes.json", "bev/007-mine.png", "pca/000-dinov3.png"]
+    (out / "pca").mkdir()
+    for name in mine:
+        (out / name).touch()
+    (tmp_path / "outside.png").touch()
+    summary = json.loads((out / "eval.json").read_text())
+    images = [f"bev/{i:03d}-detect_3d.png" for i in range(3)]
+    assert sorted(summary["files"]) == sorted([*images, "results_detect_3d.json"])
+    summary["files"] += ["pca/gone.png", "../outside.png", str(tmp_path / "outside.png"), "bev"]
+    (out / "eval.json").write_text(json.dumps(summary))
+
+    _eval(detector, out, "bev_samples=1")
+    found = {str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()}
+    assert found == {*mine, images[0], "results_detect_3d.json", "eval.json"}
+    assert (tmp_path / "outside.png").exists()
+
+    (out / "eval.json").write_text("{")  # damaged: nothing is known, so nothing is removed
+    _eval(detector, out, "bev_samples=0")
+    assert (out / images[0]).exists()
 
 
 def test_the_chosen_weights_are_evaluated(tmp_path: Path) -> None:

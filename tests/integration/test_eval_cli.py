@@ -102,8 +102,7 @@ def test_zero_shot_is_skipped_without_the_text_teacher(
 
 @pytest.mark.parametrize("n", [0, 3])
 def test_eval_writes_n_pca_images(tiny_ckpt: Path, tmp_path: Path, n: int) -> None:  # TC44
-    (tmp_path / "eval" / "pca").mkdir(parents=True)
-    (tmp_path / "eval" / "pca" / "900-old.png").touch()  # of an earlier evaluation
+    run_eval(_cfg(tiny_ckpt, tmp_path / "eval", "pca_samples=4"))  # its images are replaced
     run_eval(_cfg(tiny_ckpt, tmp_path / "eval", f"pca_samples={n}", "+data.batch_size=2"))
     names = sorted(p.name for p in (tmp_path / "eval").glob("pca/*.png"))
     assert names == [f"{i:03d}-{t}.png" for i in range(n) for t in ("dinov3", "siglip2")]

@@ -407,7 +407,9 @@ def test_the_shipped_pipeline_trains_a_backbone_and_then_the_detector() -> None:
     assert set(second.tasks) == {"detect_3d", "perspective"}
     assert first.data.val_split == second.data.val_split == "official"
     assert detector.init is not None
-    assert (detector.init.stage, detector.init.modules) == ("backbone", ("encoders.image",))
+    assert (detector.init.stage, detector.init.ckpt) == ("backbone", "best")
+    assert detector.init.modules == ("encoders.image",)
+    assert second.run_name == "bevformer_v2"
     assert detector.freeze == ()
     frozen = plan("stages.detector.freeze=[encoders.image]")[1]
     assert frozen.freeze == ("encoders.image",)

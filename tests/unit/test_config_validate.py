@@ -76,6 +76,7 @@ def test_the_large_detector_fits_together() -> None:
     assert cfg.data.image_size == [640, 1600]
     assert cfg.tasks.detect_3d.head.num_queries == 900
     assert cfg.trainer.monitor == "val/detect_3d/NDS"
+    assert cfg.optim.warmup_steps == 500
     small = compose(["experiment=bevformer_v2"])
     assert not small.model.bev_encoder.recompute_layers
     assert set(cfg.tasks) == set(small.tasks)

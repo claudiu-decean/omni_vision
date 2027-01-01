@@ -29,7 +29,10 @@ OVERRIDES = "pipeline_overrides.yaml"
 LOCK = ".pipeline.lock"
 STARTED = ("running", "interrupted", "failed")  # "running": the pipeline was killed
 # Settings that do not change what a finished stage has produced.
-NO_EFFECT = ("logger", "run_name", "output_dir", "data.num_workers")
+NO_EFFECT = (
+    *("logger", "run_name", "output_dir", "data.num_workers"),
+    "model.bev_encoder.recompute_layers",
+)
 
 
 class PipelineState:
