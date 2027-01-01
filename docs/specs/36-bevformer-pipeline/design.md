@@ -224,6 +224,7 @@ History is a list of keyframe offsets (`history: [-1]`). Keyframes are 0.5 s apa
 - Configs in `pipeline.json` pass through `redact`, and commands are neither stored nor logged. Overrides are stored as given, by Hydra and in `pipeline_overrides.yaml`, so secrets belong in the environment.
 - STRIDE: inputs are local files and configs. A tampered checkpoint is limited by `weights_only`; an accidental swap between stages is caught by the stored hash.
 - nuScenes data and derived images stay out of the repo. The committed metric reference uses synthetic boxes.
+- Metric: the data has no attributes (such as "parked"), so mAAE is always 1 and our NDS is at most 0.9. An official submission needs attributes. Boxes in bicycle racks are not left out, unlike in the benchmark.
 
 ## Observability
 - Each task's loss components, plus mAP, NDS, the five error terms and per-class AP on each validation epoch.
