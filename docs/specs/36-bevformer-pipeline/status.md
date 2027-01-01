@@ -59,10 +59,35 @@
 | 2027-01-01 | Build T11.1, T11.4 (#47) | green | `pipeline=bevformer_v2` passes its plan checks on nuScenes-mini, frozen and fine-tuned. The large model (`experiment=bevformer_v2_base`) is built and checked for its settings only: its memory and speed are not measured |
 | 2027-01-01 | PR review #76 | approved | One round by a separate reviewer agent. Recomputing the layers gives equal losses and gradients, also with mixed precision, and the large model ran one forward pass at its full size (5.8 GB, 15 s on a CPU). Its findings (an older pipeline with a finished detector stage could not be resumed, a runbook instruction that failed, `cli.eval` could remove files it did not write) are fixed in the next PR |
 | 2027-01-01 | PR review #77 | approved | One round by a separate reviewer agent. The files and scores of an evaluation are byte for byte those from before, and its older pipeline resumes. Its findings (a damaged `eval.json` lost the results, a stop while writing, two missing tests) are fixed in the next PR |
+| 2027-01-01 | PR review #78 | approved | One round by a separate reviewer agent. Nine more runs of the suite found no test that disturbs another, and the coverage is line for line the same. Its findings about the files of an evaluation (a stop while writing, names that differ only in case, names that cannot be removed) are fixed in the next PR |
 | 2027-01-01 | Overfit check TC47 (#47) | passed | `experiment=bevformer_v2` from the SigLIP2-distilled backbone, fine-tuned, on 10 training samples of nuScenes-mini without augmentation, 1 sample per step, 120 epochs, 56 min on MPS. On those samples: mAP 0.785 and NDS 0.539 (0.137 and 0.105 after 40 epochs, 0.684 and 0.460 after 80). The speed error stays at 1.6 m/s |
+| 2027-01-01 | Full pipeline TC46, TC51 (#47) | partly | `pipeline=bevformer_v2` on the M6, see the results below. Open: one epoch of the frozen mode through the pipeline command. It ran through `cli.train` only |
+| 2027-01-01 | CI time TC50 (#47) | passed | In #79 pytest takes about 3 to 4 minutes on Python 3.12 and 3.13. The whole build job, with setup, lint and build, takes about 4 to 5.5 minutes |
+
+## Results on nuScenes-mini (T11.3)
+Official split: 323 training and 81 validation samples. M6 with 32 GB, MPS, one sample per batch, 8 per optimizer step. Scores are those of `make eval` for `best.ckpt`.
+
+| | Frozen | Fine-tuned |
+|---|---|---|
+| Backbone | `convnext_tiny.fb_in22k`, as published | distilled from DINOv3 and SigLIP2 for 20 epochs (81 min, 5.8 GB) |
+| Started with | `cli.train`, `freeze=[encoders.image]`, `~tasks.perspective` | `cli.pipeline`, with the perspective loss |
+| Epochs | 8 of 8 | 4 of 8, then stopped |
+| NDS | 0.041 (epoch 7) | 0.034 (epoch 4) |
+| mAP | 0.009 | 0.009 |
+| AP of cars | 0.066 | 0.075 |
+| NDS, mAP from nuscenes-devkit 1.2.0 | 0.041, 0.009 | 0.034, 0.009 |
+| Time per sample | about 0.6 s | about 2.8 s |
+| Time per epoch | about 4 min | about 17 min |
+| Peak memory | 1.5 GB | 7.0 GB |
+
+- The largest difference in AP from the devkit, for one class at one distance, is 0.0008.
+- The columns do not show which mode is better: the backbone, the epochs and the perspective loss differ too, and NDS changes by up to 0.016 from one epoch to the next.
+- Neither detector is useful: at least six of the ten classes have an AP of 0. Eight epochs are about 2,600 samples, where one epoch of the full dataset has about 28,000.
+- The fine-tuned run was stopped by a time limit in epoch 2 and continued with `resume=` from the end of epoch 1.
 
 ## Decisions
-- 2027-01-01: `pytest-xdist` is a development dependency, so that the tests stay within 5 minutes on CI (approved by @claudiu-decean).
+- 2027-01-01: The next experiments use a frozen `convnext_tiny.fb_in22k` without distillation, to iterate faster. The fine-tuned run was stopped, and comparing the distilled with the published backbone waits for more data (both requested by @claudiu-decean).
+- 2027-01-01: `pytest-xdist` is a development dependency, to shorten the tests on CI (approved by @claudiu-decean). In #78 pytest took 5:44 on Python 3.12 (10:05 before) and 4:51 on 3.13 (8:05 before).
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.
 - 2026-12-31: While building the detector, stages start from the existing SigLIP2 checkpoint (requested by @claudiu-decean). It was trained with `val_split=last`, so the detector uses that split too, and its scores are not comparable with the official one. The full pipeline (T11) distills from DINOv3 and SigLIP2 on the official split.
 - 2026-12-30: Every PR needs a review by a separate agent before it merges (requested by @claudiu-decean; software_factory #17).

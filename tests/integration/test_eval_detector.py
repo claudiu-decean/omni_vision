@@ -251,11 +251,44 @@ def test_nothing_is_removed_that_is_not_surely_listed(
 
 
 def test_a_stop_while_writing_keeps_the_earlier_evaluation(tmp_path: Path) -> None:
-    write_files(tmp_path, {"run": 1}, {"old.json": 1})
+    write_files(tmp_path, {"run": 1}, {"old.json": 1, "same.json": 1})
     with pytest.raises(TypeError):
-        write_files(tmp_path, {"run": 2}, {"new.json": 2, "bad.json": object()})
-    assert (tmp_path / "old.json").exists()
-    assert json.loads((tmp_path / "eval.json").read_text()) == {"run": 1, "files": ["old.json"]}
+        write_files(tmp_path, {"run": 2}, {"same.json": 2, "new.json": 2, "bad.json": object()})
+    found = {p.name: json.loads(p.read_text()) for p in tmp_path.iterdir()}
+    summary = {"run": 1, "files": ["old.json", "same.json"]}
+    assert found == {"old.json": 1, "same.json": 1, "eval.json": summary}
+
+
+def test_the_summary_is_replaced_last(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    moved = []
+    replace = Path.replace
+
+    def record(self: Path, target: Path) -> Path:
+        moved.append(target.name)
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", record)
+    write_files(tmp_path, {}, {"a.json": 1, "b.json": 1})
+    assert moved == ["a.json", "b.json", "eval.json"]
+
+
+def test_a_name_that_differs_only_in_case_is_not_removed(tmp_path: Path) -> None:
+    write_files(tmp_path, {}, {"results_Det.json": 1})
+    write_files(tmp_path, {}, {"results_det.json": 2})
+    assert json.loads((tmp_path / "results_det.json").read_text()) == 2
+
+
+@pytest.mark.parametrize("name", ["a\0b", "a" * 5000, "loop"])
+def test_a_file_that_cannot_be_removed_does_not_stop_the_evaluation(
+    name: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "loop").symlink_to("loop")
+    (tmp_path / "old.json").touch()
+    (tmp_path / "eval.json").write_text(json.dumps({"files": [name, "old.json"]}))
+    write_files(tmp_path, {}, {"new.json": 1})
+    assert (tmp_path / "new.json").exists()
+    assert not (tmp_path / "old.json").exists()
+    assert ("Could not remove" in caplog.text) == (len(name) > 1000)
 
 
 def test_the_tracker_gets_the_images_but_not_the_large_results(
