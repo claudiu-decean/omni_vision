@@ -8,7 +8,6 @@ scores to the tracker.
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -25,7 +24,7 @@ from omni_vision.core.errors import ConfigError
 from omni_vision.data.datamodule import OmniDataModule
 from omni_vision.eval.detection import detection_tasks, evaluate_detector
 from omni_vision.eval.evaluate import evaluate
-from omni_vision.eval.files import IMAGE_FOLDERS
+from omni_vision.eval.files import SUMMARY, write_files
 from omni_vision.eval.zero_shot import ZeroShot
 from omni_vision.teachers.base import TextTeacher
 from omni_vision.training.checkpoint import LoadedStudent, check_cameras, load_student
@@ -53,8 +52,8 @@ def _val_data(student: LoadedStudent, plain: dict[str, Any]) -> OmniDataModule:
 
 
 def _evaluate_detector(
-    student: LoadedStudent, plain: dict[str, Any], device: torch.device, out_dir: Path
-) -> dict[str, Any]:
+    student: LoadedStudent, plain: dict[str, Any], device: torch.device
+) -> tuple[dict[str, Any], dict[str, Any]]:
     trained, used = student.cfg["data"], {**student.cfg["data"], **plain["data"]}
     check_cameras(student.model, ["bev_encoder"], used, trained)
     now, then = (sorted(d.get("history") or []) for d in (used, trained))
@@ -70,13 +69,12 @@ def _evaluate_detector(
         device,
         bev_samples=int(plain["bev_samples"]),
         bev_score=float(plain["bev_score"]),
-        out_dir=out_dir,
     )
 
 
 def _compare_with_teachers(
-    student: LoadedStudent, plain: dict[str, Any], device: torch.device, out_dir: Path
-) -> dict[str, Any]:
+    student: LoadedStudent, plain: dict[str, Any], device: torch.device
+) -> tuple[dict[str, Any], dict[str, Any]]:
     train_cfg = student.cfg
     names = active_teachers(train_cfg)
 
@@ -104,7 +102,6 @@ def _compare_with_teachers(
         zero_shot=zero_shot,
         text_teacher=text_teacher,
         pca_samples=int(plain["pca_samples"]),
-        out_dir=out_dir,
     )
 
 
@@ -116,10 +113,10 @@ def run_eval(cfg: DictConfig) -> dict[str, Any]:
     out_dir = Path(plain["out_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     run = _evaluate_detector if detection_tasks(student.model) else _compare_with_teachers
-    result = run(student, plain, torch.device(device.accelerator), out_dir)
-    result = {"ckpt": str(plain["ckpt"]), "weights": plain["weights"], **result}
-    path = out_dir / "eval.json"
-    path.write_text(json.dumps(result, indent=2))
+    summary, files = run(student, plain, torch.device(device.accelerator))
+    summary = {"ckpt": str(plain["ckpt"]), "weights": plain["weights"], **summary}
+    result = write_files(out_dir, summary, files)
+    path = out_dir / SUMMARY
 
     scores = _scores(result)
     logger = build_logger(plain["logger"], out_dir, run_name=str(plain["run_name"]))
@@ -128,9 +125,10 @@ def run_eval(cfg: DictConfig) -> dict[str, Any]:
         logger.log_metrics(scores)
         if isinstance(logger, MLFlowLogger):
             logger.experiment.log_artifact(logger.run_id, str(path))
-            for images in IMAGE_FOLDERS:
-                if (out_dir / images).is_dir():
-                    logger.experiment.log_artifacts(logger.run_id, str(out_dir / images), images)
+            for name in files:
+                if name.endswith(".png"):
+                    folder = str(Path(name).parent)
+                    logger.experiment.log_artifact(logger.run_id, str(out_dir / name), folder)
         logger.finalize("success")
     for name, value in scores.items():
         log.info("%s: %.4f", name, value)

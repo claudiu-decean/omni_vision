@@ -122,6 +122,14 @@ def test_a_stage_stopped_before_its_first_checkpoint_starts_again(stopped: Path)
     assert not any(a.startswith("ckpt_path=") for a in command)
 
 
+def test_settings_without_an_effect_on_the_result_may_change(stopped: Path) -> None:
+    state = PipelineState.load(stopped)
+    config = state.stages["backbone"]["config"]
+    config["model"]["bev_encoder"] = {"recompute_layers": True}
+    state.update("backbone", config=config)
+    assert list(_resume(stopped).commands) == ["second"]
+
+
 def test_resume_with_changed_config_lists_differences(stopped: Path) -> None:  # TC9
     change = "stages.backbone.overrides=['optim.lr=0.5','seed=7']"
     with pytest.raises(ConfigError, match=r"stage 'backbone' is finished") as err:

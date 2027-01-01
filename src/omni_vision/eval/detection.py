@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Iterable, Mapping
-from pathlib import Path
 from typing import Any
 
 import torch
@@ -15,7 +13,6 @@ from omni_vision.components import build
 from omni_vision.core.boxes import DETECTION_CLASSES
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import META, Batch
-from omni_vision.eval.files import remove_old_files
 from omni_vision.models.omni import OmniModel
 from omni_vision.tasks.detect_3d import Detect3DTask
 from omni_vision.tasks.labels import labeled_boxes
@@ -103,15 +100,14 @@ def evaluate_detector(
     *,
     bev_samples: int = 0,
     bev_score: float = 0.3,
-    out_dir: Path,
-) -> dict[str, Any]:
-    """Scores of each detection task. Its results go to ``out_dir/results_<task>.json``, and its
-    BEV images, with the detections from ``bev_score`` on, to ``out_dir/bev``."""
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Scores of each detection task, and by file name its results and its BEV images, which show
+    the detections from ``bev_score`` on."""
     model = model.to(device).eval()
     tasks = detection_tasks(model)
     metrics = {name: build("metric", {"name": "nuscenes_detection"}) for name in tasks}
     results: dict[str, dict[str, Any]] = {name: {} for name in tasks}
-    remove_old_files(out_dir)
+    files: dict[str, Any] = {}
     samples = 0
     for batch in batches:
         metas = batch[META]
@@ -127,20 +123,19 @@ def evaluate_detector(
             for j, (one, real, meta) in enumerate(zip(found, truth, metas, strict=True)):
                 results[name][meta["sample_token"]] = to_nuscenes(one, meta)
                 if samples + j < bev_samples:
-                    (out_dir / "bev").mkdir(parents=True, exist_ok=True)
                     shown = {k: v[one["scores"] >= bev_score] for k, v in one.items()}
-                    image = draw_bev(shown, real, task.pc_range)
-                    image.save(out_dir / "bev" / f"{samples + j:03d}-{name}.png")
+                    path = f"bev/{samples + j:03d}-{name}.png"
+                    files[path] = draw_bev(shown, real, task.pc_range)
         samples += len(metas)
     if not samples:
         raise ConfigError("there are no validation samples to evaluate; see data.val_split")
     for name, entries in results.items():
-        path = out_dir / f"results_{name}.json"
-        path.write_text(json.dumps({"meta": SENSORS, "results": entries}))
-    return {
+        files[f"results_{name}.json"] = {"meta": SENSORS, "results": entries}
+    summary = {
         "samples": samples,
         "detection": {
             name: {k: float(v) for k, v in metric.compute().items()}
             for name, metric in metrics.items()
         },
     }
+    return summary, files

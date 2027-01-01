@@ -4,4 +4,4 @@ defaults:
   - _self_
 bev_size: [200, 200]
 num_layers: 6
-recompute_layers: true  # about a third slower, but keeps one layer's activations instead of six
+recompute_layers: true  # slower, but needs far less memory
