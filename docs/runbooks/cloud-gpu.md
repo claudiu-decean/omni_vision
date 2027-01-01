@@ -41,6 +41,23 @@ You do not need to install the CUDA toolkit: the torch wheels include what they 
    ```
 6. Delete the cloud machine, so it stops costing money.
 
+## Train the 3D detector
+Steps 1 to 3 are the same. On nuScenes-mini, run the whole pipeline:
+```bash
+make setup TORCH=cu132
+make train-pipeline TORCH=cu132 ARGS="pipeline=bevformer_v2"
+```
+For the full dataset, unpack nuScenes `v1.0-trainval` into `NUSCENES_ROOT` (several hundred GB with the
+sweeps, which are not used) and use the large model:
+```bash
+make train-pipeline TORCH=cu132 ARGS="pipeline=bevformer_v2 \
+  \"common=['data.val_split=official','data.version=v1.0-trainval']\" \
+  \"stages.detector.overrides=['experiment=bevformer_v2_base']\""
+```
+- **Try it first:** add `'trainer.max_epochs=1'` and `'+trainer.limit_train_batches=200'` to both lists, and check the memory with `nvidia-smi`. If it does not fit, add `'model.bev_encoder.bev_size=[100,100]'` or `'data.history=[]'` to the detector's list. Memory and speed of the large model have not been measured.
+- **Samples per step:** the learning rate is for 8. That is `data.batch_size` (1) times `trainer.accumulate_grad_batches` (8) times the number of GPUs, so with 8 GPUs add `'trainer.accumulate_grad_batches=1'` to the detector's list.
+- **Cropping:** images are 1600x900, and the large model cuts 130 pixels off the top and the bottom.
+
 ## If something goes wrong
 | Symptom | Likely cause | Fix |
 |---|---|---|

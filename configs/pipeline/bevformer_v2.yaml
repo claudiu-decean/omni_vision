@@ -1,0 +1,23 @@
+# @package _global_
+# ConvNeXt-Tiny distilled from DINOv3 and SigLIP2, then BEVFormer v2 on top of it, on nuScenes-mini.
+# Skip the first stage with an existing backbone: stages.backbone.ckpt=<path>. It must have used the
+# same scene split, or the pipeline refuses it. For one from experiment=poc_distill, add
+# "common=['data.val_split=last']".
+run_name: bevformer_v2
+common:  # training overrides for every stage
+  - data.val_split=official
+stages:
+  backbone:
+    overrides:
+      - experiment=poc_distill
+    ckpt: null
+    init: null
+    freeze: []
+  detector:
+    overrides:
+      - experiment=bevformer_v2
+    ckpt: null
+    init: {from: backbone, ckpt: best, weights: auto, modules: [encoders.image]}
+    # [] fine-tunes the backbone with optim.backbone_lr. [encoders.image] keeps it fixed, which is
+    # faster, but then tasks.perspective cannot adapt it: remove it with ~tasks.perspective.
+    freeze: []

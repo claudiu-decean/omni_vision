@@ -10,3 +10,4 @@ num_points: 2  # per head, level and height
 dropout: 0.1
 camera_embedding: true  # false: any number and order of cameras
 num_cameras: 6          # must be the number of data.cameras, always in the same order
+recompute_layers: false  # true: less memory in training, but slower

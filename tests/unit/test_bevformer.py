@@ -136,6 +136,7 @@ def test_dropout_is_active_only_in_training() -> None:
         {"num_heads": 2.0},
         {"num_heads": 0},
         {"camera_embedding": "false"},
+        {"recompute_layers": "false"},
     ],
 )
 def test_impossible_settings_are_named(bad: dict[str, Any]) -> None:
@@ -197,6 +198,27 @@ def test_the_camera_embedding_and_the_queries_learn_from_the_cameras() -> None:
     attention(query, levels, STRIDES, cells).sum().backward()
     assert query.grad is not None
     assert query.grad.any()
+
+
+def test_recomputed_layers_give_the_same_result_and_gradients() -> None:
+    results = []
+    for recompute in (False, True):
+        encoder = _encoder(num_layers=3, recompute_layers=recompute)
+        calls: list[int] = []
+        encoder.layers[1].register_forward_pre_hook(lambda *_, calls=calls: calls.append(1))
+        levels, views = _inputs()
+        levels = [level.requires_grad_() for level in levels]
+        torch.manual_seed(1)  # the dropout must be the same when a layer runs again
+        bev = encoder(levels, views)
+        bev.square().sum().backward()
+        assert len(calls) == (2 if recompute else 1)
+        results.append([bev, *(x.grad for x in (*levels, *encoder.parameters()))])
+        with torch.no_grad():
+            encoder(levels, views)
+        assert len(calls) == (3 if recompute else 2)  # once without gradients
+    for plain, recomputed in zip(*results, strict=True):
+        assert plain is not None
+        torch.testing.assert_close(plain, recomputed)
 
 
 def test_a_layer_is_the_published_formula() -> None:

@@ -1,0 +1,6 @@
+# bevformer_v2_small with the large BEV encoder. experiment=bevformer_v2_base sets the image size
+# and the number of queries to match.
+defaults:
+  - bevformer_v2_small
+  - override bev_encoder: bevformer_v2_base
+  - _self_

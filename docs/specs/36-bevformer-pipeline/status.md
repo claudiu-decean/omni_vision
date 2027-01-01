@@ -1,7 +1,7 @@
 # Status: 36 Staged pipeline with BEVFormer v2
 
 - **Track:** Full (epic + sub-issues)
-- **Current phase:** Build T10
+- **Current phase:** Build T11
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/36
@@ -55,6 +55,8 @@
 | 2027-01-01 | Longer speed test (#45) | done | The small detector of T9 with `velocity_weight=2.0`, 120 instead of 40 epochs: the speed error on unseen synthetic samples is 0.84 m/s, against 1.49 for always predicting 0 |
 | 2027-01-01 | PR review #74 | approved | One round by a separate reviewer agent. The warp equals its own implementation, and the gradients equal those of a reference that computes the earlier maps apart. Its findings (resuming with another earlier frame, dropout in the earlier frames) are fixed in the T10 PR |
 | 2027-01-01 | Build T10 (#46) | green | `cli.eval` on the detector trained on nuScenes-mini, with the official split: nuscenes-devkit 1.2.0 reads the results file and gives mAP 0.0675 and NDS 0.0674; ours are 0.0675 and 0.0673. The difference is the rule that leaves out bicycles in bike racks (without it, the devkit gives NDS 0.0673), and the tilt of the car. These scores are too good, because the detector was trained on those scenes; the run says so |
+| 2027-01-01 | PR review #75 | approved | One round by a separate reviewer agent, which matched 8,030 entries of a results file with the devkit's own classes; the scores equal those logged in validation. Its findings (a score of 0 without samples, old images in the folder, unknown classes, the order of the earlier frames) are fixed in the first T11 PR |
+| 2027-01-01 | Build T11.1, T11.4 (#47) | green | `pipeline=bevformer_v2` passes its plan checks on nuScenes-mini, frozen and fine-tuned. The large model (`experiment=bevformer_v2_base`) is built and checked for its settings only: its memory and speed are not measured |
 
 ## Decisions
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.

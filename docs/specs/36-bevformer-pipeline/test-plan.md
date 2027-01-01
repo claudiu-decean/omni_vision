@@ -49,7 +49,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC42 | AC5.3 | integration | test_best_checkpoint_has_highest_nds | tests/integration/test_detector_train.py | green |
 | TC43 | AC5.4 | integration | test_eval_detector_writes_metrics_results_and_bev_images | tests/integration/test_eval_detector.py | green |
 | TC44 | AC5.5 | integration | test_export_detector_is_rejected | tests/integration/test_eval_detector.py | green |
-| TC45 | AC6.1 | integration | test_mps_detector_smoke_frozen_and_finetuned (marker mps) | tests/integration/test_mps_smoke.py | planned |
+| TC45 | AC6.1 | integration | test_mps_detector_smoke_frozen_and_finetuned (marker mps) | tests/integration/test_mps_smoke.py | green |
 | TC46 | AC6.1 | e2e (manual) | full pipeline on the M6, 1 epoch per stage, both modes | evidence in status.md | planned |
 | TC47 | AC6.2 | e2e (manual) | overfit 10 nuScenes samples to mAP ≥ 0.5 | evidence in status.md | planned |
 | TC48 | NFR numerics | unit | test_geometry_stays_float32_under_autocast | tests/unit/test_geometry.py | green |

@@ -65,3 +65,17 @@ def test_the_model_must_fuse_the_earlier_frames_of_the_data(changes: list[str]) 
         validate(compose(["experiment=bevformer_v2", *changes]))
     validate(compose(["experiment=bevformer_v2", "data.history=[]", "model.temporal=null"]))
     validate(compose(["experiment=bevformer_v2", "data.history=[-4,-1]"]))
+
+
+def test_the_large_detector_fits_together() -> None:
+    cfg = compose(["experiment=bevformer_v2_base"])
+    validate(cfg)
+    encoder = cfg.model.bev_encoder
+    assert (encoder.bev_size, encoder.num_layers) == ([200, 200], 6)
+    assert encoder.recompute_layers
+    assert cfg.data.image_size == [640, 1600]
+    assert cfg.tasks.detect_3d.head.num_queries == 900
+    assert cfg.trainer.monitor == "val/detect_3d/NDS"
+    small = compose(["experiment=bevformer_v2"])
+    assert not small.model.bev_encoder.recompute_layers
+    assert set(cfg.tasks) == set(small.tasks)
