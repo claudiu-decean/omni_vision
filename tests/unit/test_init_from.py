@@ -8,7 +8,7 @@ import pytest
 import torch
 from omegaconf import OmegaConf, open_dict
 
-from omni_vision.cli.train import train
+from omni_vision.cli.train import train, warn_about_leaks
 from omni_vision.config import compose, validate
 from omni_vision.core.errors import ConfigError
 from omni_vision.models.omni import OmniModel
@@ -167,27 +167,31 @@ def test_several_modules_are_copied_and_frozen(
     assert not any(m.training for part in frozen for m in part.modules())
 
 
-def test_a_start_from_weights_that_saw_the_validation_data_warns(
-    tiny_overrides: list[str],
-    tiny_ckpt: Path,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
+def _nuscenes(split: str, name: str = "nuscenes") -> dict[str, Any]:
+    data = {"name": name, "root": "x", "version": "v1.0-mini", "val_split": split, "val_scenes": 2}
+    return {"seed": 0, "data": data}
+
+
+def test_seen_validation_scenes_are_reported(caplog: pytest.LogCaptureFixture) -> None:
+    warn_about_leaks([_nuscenes("last"), _nuscenes("last")], _nuscenes("last"))
+    assert not caplog.text
+    warn_about_leaks([_nuscenes("last"), _nuscenes("official")], _nuscenes("official"))
+    assert "scene-0103, scene-0916" in caplog.text  # seen by the first of two runs
+    caplog.clear()
+    warn_about_leaks([_nuscenes("last", name="renamed")], _nuscenes("official"))
+    assert "'renamed'" in caplog.text  # unknown, which must not stop the training
+
+
+def test_a_start_from_weights_checks_the_data_they_saw(
+    tiny_overrides: list[str], tiny_ckpt: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen = []
-
-    def leaks(source: dict[str, Any], target: dict[str, Any]) -> list[str]:
-        seen.append((source["data"]["name"], target["data"]["name"]))
-        return ["scene-0103"]
-
-    monkeypatch.setattr("omni_vision.cli.train.leaks", leaks)
+    monkeypatch.setattr(
+        "omni_vision.cli.train.warn_about_leaks", lambda runs, cfg: seen.append((len(runs), cfg))
+    )
     stop = ["+trainer.max_steps=1", "+trainer.limit_val_batches=0"]
-    train(compose([*tiny_overrides, *stop]), tmp_path / "a")
-    assert not seen
-    train(compose([*tiny_overrides, *stop, f"init.ckpt='{tiny_ckpt}'"]), tmp_path / "b")
-    assert seen == [("synthetic", "synthetic")]
-    assert "init.ckpt" in caplog.text
-    assert "scene-0103" in caplog.text
+    train(compose([*tiny_overrides, *stop, f"init.ckpt='{tiny_ckpt}'"]), tmp_path)
+    assert [(n, cfg["data"]["name"]) for n, cfg in seen] == [(1, "synthetic")]
 
 
 @pytest.mark.parametrize("change", ["missing in the checkpoint", "not in the model"])

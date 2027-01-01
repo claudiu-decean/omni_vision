@@ -95,8 +95,7 @@ def check_cameras(
     It belongs to the cameras by position, so another order would give wrong boxes, not an error.
     ``data`` and ``source`` are the data settings of this run and of the checkpoint.
     """
-    copied = any(name.split(".")[0] == "bev_encoder" for name in names)
-    if not copied or getattr(model.bev_encoder, "camera_embedding", None) is None:
+    if "bev_encoder" not in names or getattr(model.bev_encoder, "camera_embedding", None) is None:
         return
     ours, theirs = data.get("cameras"), source.get("cameras")
     if ours != theirs:
@@ -121,8 +120,6 @@ def init_modules(
     """
     modules = select_modules(model, names, key="init.modules")
     ckpt = read_checkpoint(path)
-    if data is not None:
-        check_cameras(model, names, data, ckpt["hyper_parameters"]["data"])
     state = student_weights(ckpt, path, weights)
     parts: dict[str, dict[str, Tensor]] = {}
     for name, module in modules.items():
@@ -135,6 +132,8 @@ def init_modules(
             more = f"\n  and {len(problems) - 5} more" if len(problems) > 5 else ""
             raise ConfigError(f"init.modules: '{name}' does not match {path}:\n  {shown}{more}")
         parts[name] = part
+    if data is not None:
+        check_cameras(model, names, data, ckpt["hyper_parameters"]["data"])
     for name, module in modules.items():
         module.load_state_dict(parts[name])
     return data_history(ckpt)

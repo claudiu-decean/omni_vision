@@ -7,11 +7,13 @@ import pytest
 import torch
 from omegaconf import open_dict
 
-from omni_vision.cli.train import train
+from omni_vision.cli.train import resolve_run_config, train
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError
 from omni_vision.data.synthetic_multiview import SyntheticMultiviewDataset
 from omni_vision.pipeline.plan import load_plan
+from omni_vision.pipeline.settings import try_settings
+from omni_vision.tasks.detect_3d import Detect3DTask
 
 DETECTOR = [
     "experiment=bevformer_v2",
@@ -51,12 +53,44 @@ def test_a_detector_stage_that_fits_its_data_is_accepted() -> None:
     assert len(_plan("tasks.detect_3d.num_classes=10")) == 1  # more classes than the data has
 
 
+def test_trying_a_detector_leaves_the_model_as_it_was(monkeypatch: pytest.MonkeyPatch) -> None:
+    modes = []
+    whole = Detect3DTask.loss
+
+    def loss(self: Detect3DTask, out: Any, target: Any) -> Any:
+        modes.append((self.training, torch.is_grad_enabled()))
+        return whole(self, out, target)
+
+    monkeypatch.setattr(Detect3DTask, "loss", loss)
+    cfg, device = resolve_run_config(compose(DETECTOR))
+    model = try_settings(cfg, device, {})
+    assert modes == [(False, False)]
+    assert all(m.training for m in model.modules())
+
+
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
         (["data=synthetic", "~data.history"], r"\[B,T,N,3,H,W\]|ego2img"),
         (["tasks.detect_3d.num_classes=2"], r"tasks\.detect_3d\.num_classes is 2.*3 classes"),
         (["data.cameras=4"], r"num_cameras is 3, got 4"),
+        (["data.num_train=0"], r"data\.num_train is 0"),
+        (
+            [
+                "+tasks@tasks.other=detect_3d",
+                "tasks.other.num_classes=2",
+                "tasks.other.head.num_heads=4",
+            ],
+            r"tasks\.other\.num_classes is 2.*3 classes",
+        ),
+        (
+            [
+                "+teachers@teachers.small=tiny_vit",
+                "+tasks@tasks.distill=distill_dinov3",
+                "tasks.distill.teacher=small",
+            ],
+            r"tasks\.distill.*model\.bev_encoder",
+        ),
     ],
 )
 def test_a_detector_stage_that_does_not_fit_its_data_is_refused(
@@ -83,6 +117,14 @@ def detector_ckpt(tmp_path: Path) -> Path:
     return tmp_path / "checkpoints" / "last.ckpt"
 
 
+def test_without_a_camera_embedding_any_cameras_will_do(tmp_path: Path) -> None:
+    free = [*DETECTOR, "model.bev_encoder.camera_embedding=false"]
+    train(compose(free), tmp_path)
+    ckpt = _with_other_cameras(tmp_path / "checkpoints" / "last.ckpt")
+    init = {"from": str(ckpt), "modules": ["bev_encoder"]}
+    assert len(_plan("model.bev_encoder.camera_embedding=false", init=init)) == 2
+
+
 def _with_other_cameras(path: Path) -> Path:
     """The same checkpoint, as if its three cameras had been others."""
     ckpt = torch.load(path, map_location="cpu", weights_only=True)
@@ -103,6 +145,7 @@ def test_a_camera_embedding_stays_with_its_cameras(detector_ckpt: Path, tmp_path
 
     assert len(_plan(**init(detector_ckpt, "bev_encoder"))) == 2
     assert len(_plan(**init(other, "encoders.image"))) == 2
+    assert len(_plan(**init(other, "bev_encoder.layers"))) == 2  # the embedding is not in there
     with pytest.raises(ConfigError, match=message):
         _plan(**init(other, "bev_encoder"))
     same = [*DETECTOR, f"ckpt_path='{detector_ckpt}'", "trainer.max_epochs=2"]

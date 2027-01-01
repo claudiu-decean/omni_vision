@@ -20,6 +20,7 @@ from omni_vision.data.synthetic import SyntheticDataset
 from omni_vision.data.synthetic_multiview import SyntheticMultiviewDataset
 from omni_vision.data.waymo import WaymoDataset
 from omni_vision.losses.weighting import FixedWeighting, UncertaintyWeighting
+from omni_vision.metrics.nuscenes import NuScenesDetection
 from omni_vision.models.bev.bevformer import BevFormerEncoder
 from omni_vision.models.bev.ipm import IpmEncoder
 from omni_vision.models.detection.detr_head import DeformableDetrHead
@@ -51,6 +52,7 @@ BUILTINS: tuple[type, ...] = (
     BevFormerEncoder,
     DeformableDetrHead,
     HungarianMatcher,
+    NuScenesDetection,
     DistillFeatureTask,
     Detect3DTask,
     TinyViTTeacher,

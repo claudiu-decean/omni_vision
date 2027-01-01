@@ -285,10 +285,6 @@ def _check_modules(preview: _Preview, init: StageInit, source: _Preview) -> None
                 "so it cannot be copied"
             )
     try:
-        check_cameras(preview.model, init.modules, preview.cfg["data"], source.cfg["data"])
-    except ConfigError as err:
-        raise ConfigError(f"{key}.modules: {err}") from err
-    try:
         state = source.weights(init.weights)
     except ConfigError as err:
         raise ConfigError(f"{key}.weights: {err}") from err
@@ -304,6 +300,10 @@ def _check_modules(preview: _Preview, init: StageInit, source: _Preview) -> None
             raise ConfigError(
                 f"{key}.modules: '{module_name}' does not match stage '{init.stage}':\n  {shown}"
             )
+    try:
+        check_cameras(preview.model, init.modules, preview.cfg["data"], source.cfg["data"])
+    except ConfigError as err:
+        raise ConfigError(f"{key}.modules: {err}") from err
 
 
 def _check_split(target: _Preview, source: _Preview) -> None:
