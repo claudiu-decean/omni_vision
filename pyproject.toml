@@ -79,7 +79,10 @@ packages = ["src/omni_vision"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["docs"]  # design docs hold pseudo-code signatures, not runnable code
+extend-exclude = [
+    "docs",  # design docs hold pseudo-code signatures, not runnable code
+    ".claude/skills/stack-*", ".agents/skills/stack-*",  # copies from software_factory; stack_tailor.py compares them with the source
+]
 
 [tool.ruff.lint]
 # E/F pycodestyle+pyflakes, I isort, B bugbear, UP pyupgrade, S bandit (security),

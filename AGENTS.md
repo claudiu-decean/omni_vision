@@ -44,6 +44,14 @@ CI runs the same targets (`.github/workflows/ci.yml`).
 - TDD: write a failing test first; bug fixes need a regression test.
 - Keep PRs small (< ~400 changed lines).
 
+## Stack skills
+`.claude/skills/stack-*` and `.agents/skills/stack-*` are generic copies from `software_factory`. Do not edit them here; refresh them with `stack_tailor.py apply`. Where they differ from this file, this file wins:
+- Run through make or `uv run --extra <variant> ...`, never a bare `uv run`.
+- Integration tests: `-m "integration and not network and not slow"`. A plain `-m integration` also selects tests that download real models.
+- There is no `gpu` marker. Use `mps`, or register a new marker in `pyproject.toml` first.
+- Warnings are errors in tests, so `use_deterministic_algorithms(True, warn_only=True)` can fail a test.
+- Ask before adding a dependency the skills suggest (`hypothesis`, `testcontainers`). The torch version cap is deliberate.
+
 ## Boundaries
 - Never commit secrets or `.env` files; gitleaks runs in pre-commit and CI.
 - Ask before: adding dependencies, changing public APIs, DB migrations,
