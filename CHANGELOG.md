@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.4.0](https://github.com/claudiu-decean/omni_vision/compare/omni-vision-v0.3.0...omni-vision-v0.4.0) (2027-01-01)
+
+
+### Features
+
+* **configs:** train the first BEVFormer v2 detector ([#68](https://github.com/claudiu-decean/omni_vision/issues/68)) ([20c8227](https://github.com/claudiu-decean/omni_vision/commit/20c82273648d682ebe7d062ba2d36b26503abbd3))
+* **eval:** evaluate detectors and write nuScenes results ([#75](https://github.com/claudiu-decean/omni_vision/issues/75)) ([dba6755](https://github.com/claudiu-decean/omni_vision/commit/dba6755b113635117a7353a89ffae1b82db54d51))
+* **metrics:** add the nuScenes detection metrics ([#70](https://github.com/claudiu-decean/omni_vision/issues/70)) ([0fbab4d](https://github.com/claudiu-decean/omni_vision/commit/0fbab4d88bcecaeddf98e410121a5c130807f13f))
+* **model:** add a detection head and Hungarian matcher ([#66](https://github.com/claudiu-decean/omni_vision/issues/66)) ([67192ee](https://github.com/claudiu-decean/omni_vision/commit/67192ee34e75d57134c5c4d648045ede5ca33348))
+* **model:** add deformable attention ([#64](https://github.com/claudiu-decean/omni_vision/issues/64)) ([c76135c](https://github.com/claudiu-decean/omni_vision/commit/c76135c54b037cc7719a92ce46582c0735ec3101))
+* **model:** add the bevformer_v2 encoder ([#65](https://github.com/claudiu-decean/omni_vision/issues/65)) ([89095e6](https://github.com/claudiu-decean/omni_vision/commit/89095e6702cecbdd4a765cdb4aea4231c2a0693c))
+* **model:** add the ipm BEV encoder and contract tests for components ([#63](https://github.com/claudiu-decean/omni_vision/issues/63)) ([219fceb](https://github.com/claudiu-decean/omni_vision/commit/219fceb61fd1d1ef1f436891909f184c6986d340))
+* **models:** fuse the BEV maps of earlier frames ([#74](https://github.com/claudiu-decean/omni_vision/issues/74)) ([d1bd97a](https://github.com/claudiu-decean/omni_vision/commit/d1bd97a951c06923bb8c7a424ccb37a27f0d817a))
+* **model:** take several cameras and add a multi-level neck ([#62](https://github.com/claudiu-decean/omni_vision/issues/62)) ([7fd2606](https://github.com/claudiu-decean/omni_vision/commit/7fd26065d1e87c60b894656c0439f2910013ad9d))
+* **pipeline:** add the BEVFormer v2 pipeline and the large model ([#76](https://github.com/claudiu-decean/omni_vision/issues/76)) ([f6a760a](https://github.com/claudiu-decean/omni_vision/commit/f6a760a6f8db066886e8842b30add6514f9d71cf))
+* **pipeline:** resume a pipeline that was stopped or failed ([#60](https://github.com/claudiu-decean/omni_vision/issues/60)) ([5a33e64](https://github.com/claudiu-decean/omni_vision/commit/5a33e6477998acd7a9b23b20816e571bffc6ead6))
+* **pipeline:** try detector stages on one sample before training ([#69](https://github.com/claudiu-decean/omni_vision/issues/69)) ([b434bf5](https://github.com/claudiu-decean/omni_vision/commit/b434bf59c2137acf10ec580b425033c6b55bec2b))
+* **tasks:** add the detect_3d task and its losses ([#67](https://github.com/claudiu-decean/omni_vision/issues/67)) ([61add0c](https://github.com/claudiu-decean/omni_vision/commit/61add0cdf430581ed89690f5e4efeeab47418f86))
+* **tasks:** add the targets for perspective supervision ([#72](https://github.com/claudiu-decean/omni_vision/issues/72)) ([29b77a3](https://github.com/claudiu-decean/omni_vision/commit/29b77a3d7b259c694d78e82be131c0da02166214))
+* **tasks:** train the backbone with perspective supervision ([#73](https://github.com/claudiu-decean/omni_vision/issues/73)) ([9749f7f](https://github.com/claudiu-decean/omni_vision/commit/9749f7f84c287cb4c8e0b612a288fcec40504676))
+* **train:** log the nuScenes scores and keep the best NDS ([#71](https://github.com/claudiu-decean/omni_vision/issues/71)) ([2a85018](https://github.com/claudiu-decean/omni_vision/commit/2a850185874052a04e46ef385293221c61ee72c9))
+
+
+### Bug Fixes
+
+* **eval:** complete all files before replacing the earlier ones ([#79](https://github.com/claudiu-decean/omni_vision/issues/79)) ([c81aef5](https://github.com/claudiu-decean/omni_vision/commit/c81aef5728d4902d3745968a65d853d8449ebcf9))
+* **eval:** remove only the files of the earlier evaluation ([#77](https://github.com/claudiu-decean/omni_vision/issues/77)) ([f8c4edf](https://github.com/claudiu-decean/omni_vision/commit/f8c4edfb99d961b30e28457ead59467a53803eb3))
+
+
+### Documentation
+
+* **spec:** record the last checks of both epics ([#80](https://github.com/claudiu-decean/omni_vision/issues/80)) ([a4404b6](https://github.com/claudiu-decean/omni_vision/commit/a4404b64e27b310828df3eeeb4b97444d52d2301))
+
 ## [0.3.0](https://github.com/claudiu-decean/omni_vision/compare/omni-vision-v0.2.0...omni-vision-v0.3.0) (2026-12-31)
 
 
