@@ -1,6 +1,7 @@
 """The forms that ONNX and CoreML can convert give the results of the code before them (ADR-0007).
 
-The functions named ``earlier_*`` are copies of that code. All comparisons are bit for bit.
+The functions named ``earlier_*`` are copies of that code. Outputs are compared bit for bit, the
+attention gradients within rounding.
 """
 
 from collections.abc import Sequence

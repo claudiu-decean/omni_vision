@@ -58,6 +58,7 @@ class Perspective3DTask(Task):
     """
 
     reads_levels = True
+    training_only = True
 
     def __init__(
         self,

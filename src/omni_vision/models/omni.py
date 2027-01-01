@@ -131,7 +131,24 @@ class OmniModel(nn.Module):
         # without gradients would cut off the gradients of the next one.
         f = self._frame_features(image[:, -1], inputs[EGO2IMG][:, -1])
         if self.temporal is not None:
-            f.bev = self._fuse(cast(Tensor, f.bev), image[:, :-1], inputs)
+            f.bev = self._fuse(
+                cast(Tensor, f.bev),
+                image[:, :-1].flatten(0, 1),
+                inputs[EGO2IMG][:, :-1].flatten(0, 1),
+                inputs,
+            )
+        return f
+
+    def sample_features(self, inputs: Mapping[str, Tensor]) -> Features:
+        """:meth:`features` of one detector sample without a batch axis, for export.
+
+        The images stay at 5 dimensions, the most that CoreML allows (ADR-0007).
+        """
+        image, ego2img = inputs[IMAGE], inputs[EGO2IMG]
+        f = self._frame_features(image[-1:], ego2img[-1:])
+        if self.temporal is not None:
+            motion = {k: inputs[k][None] for k in (EGO_MOTION, HISTORY_VALID)}
+            f.bev = self._fuse(cast(Tensor, f.bev), image[:-1], ego2img[:-1], motion)
         return f
 
     def _frame_features(self, image: Tensor, ego2img: Tensor) -> Features:
@@ -156,20 +173,22 @@ class OmniModel(nn.Module):
             for module, mode in modes:
                 module.training = mode
 
-    def _fuse(self, bev: Tensor, earlier: Tensor, inputs: Mapping[str, Tensor]) -> Tensor:
+    def _fuse(
+        self, bev: Tensor, earlier: Tensor, ego2img: Tensor, inputs: Mapping[str, Tensor]
+    ) -> Tensor:
+        """``earlier`` ``[B*K,N,3,H,W]`` and ``ego2img`` ``[B*K,N,4,4]``: the history frames."""
         for key in (EGO_MOTION, HISTORY_VALID):
             if key not in inputs:
                 raise MissingModalityError("temporal", key, _present(inputs))
-        b, k = earlier.shape[:2]
+        b = bev.shape[0]
+        k = earlier.shape[0] // b
         if k != self.history:
             raise ValueError(
                 f"model.temporal was built for {self.history} earlier frames, but the images have "
                 f"{k}; data.history must be the same as in training"
             )
         with torch.no_grad(), self._noise_free():
-            frames = self._frame_features(
-                earlier.flatten(0, 1), inputs[EGO2IMG][:, :-1].flatten(0, 1)
-            )
+            frames = self._frame_features(earlier, ego2img)
         maps = cast(Tensor, frames.bev)
         history = maps.view(b, k, *maps.shape[1:])
         fused: Tensor = cast(nn.Module, self.temporal)(

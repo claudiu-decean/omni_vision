@@ -19,7 +19,7 @@ from torch.utils.data import Dataset
 
 from omni_vision.core.boxes import BOX_DIM, DETECTION_CLASSES
 from omni_vision.core.errors import ConfigError
-from omni_vision.core.geometry import ego_to_image, invert_rigid, rigid_transform
+from omni_vision.core.geometry import camera_ring, invert_rigid, rigid_transform
 from omni_vision.core.registry import register
 from omni_vision.core.types import (
     BOXES_3D,
@@ -34,7 +34,6 @@ from omni_vision.data.nuscenes_multiview import check_history
 from omni_vision.utils.draw import box_segments
 
 FRAME_SECONDS = 0.5
-CAMERA_HEIGHT = 1.5
 SPEED = 4.0  # of the car, in m/s along its x axis
 SCENE_LENGTH = 4  # every fourth sample starts a scene and has no history
 SIZES = ((1.9, 4.6, 1.7), (0.7, 0.7, 1.8), (2.5, 7.0, 2.8))  # w, l, h of the classes, in turn
@@ -86,28 +85,7 @@ class SyntheticMultiviewDataset(Dataset[dict[str, Any]]):
         self.num_classes, self.max_boxes, self.max_distance = num_classes, max_boxes, max_distance
         hues = [k / len(DETECTION_CLASSES) for k in range(len(DETECTION_CLASSES))]
         self.colors = torch.tensor([colorsys.hsv_to_rgb(hue, 1.0, 1.0) for hue in hues])
-        self.ego2img = self._cameras(cameras)
-
-    def _cameras(self, count: int) -> Tensor:
-        # Each camera covers a little more than its share of the circle.
-        focal = self.w / 2 / math.tan(min(math.pi / count * 1.1, math.radians(75)))
-        k = [[focal, 0.0, (self.w - 1) / 2], [0.0, focal, (self.h - 1) / 2], [0.0, 0.0, 1.0]]
-        identity = torch.eye(4, dtype=torch.float64)
-        matrices = []
-        for i in range(count):
-            c, s = (f(-math.pi / count * i) / 2 for f in (math.cos, math.sin))
-            matrices.append(
-                ego_to_image(
-                    intrinsics=k,
-                    ego_from_camera=rigid_transform(
-                        [c + s, -c - s, c - s, s - c], [0.0, 0.0, CAMERA_HEIGHT]
-                    ),
-                    global_from_ego=identity,
-                    global_from_reference=identity,
-                    image=identity,
-                )
-            )
-        return torch.stack(matrices).float()
+        self.ego2img = camera_ring(cameras, (self.h, self.w))
 
     def __len__(self) -> int:
         return self.n

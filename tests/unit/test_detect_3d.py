@@ -234,3 +234,14 @@ def test_the_task_needs_a_bev_encoder() -> None:
 def test_impossible_settings_are_named(bad: dict[str, Any]) -> None:
     with pytest.raises(ConfigError, match=rf"tasks\.boxes\.{next(iter(bad))}"):
         _task(**bad)
+
+
+def test_the_export_gives_scores_and_decoded_boxes_of_the_last_layer() -> None:  # TC5
+    task = _task()
+    logits = torch.randn(2, 1, 4, 3)
+    boxes = torch.stack([encode_boxes(torch.tensor([_box(float(i))] * 4))[None] for i in (1, 2)])
+    out = task.export_outputs({"logits": logits, "boxes": boxes})
+    assert list(out) == ["scores", "boxes"]
+    torch.testing.assert_close(out["scores"], logits[1].sigmoid())
+    torch.testing.assert_close(out["boxes"], torch.tensor([_box(2.0)] * 4)[None])
+    assert task.export_angles == {"boxes": 6}
