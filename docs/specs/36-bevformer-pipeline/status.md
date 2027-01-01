@@ -62,7 +62,7 @@
 | 2027-01-01 | PR review #78 | approved | One round by a separate reviewer agent. Nine more runs of the suite found no test that disturbs another, and the coverage is line for line the same. Its findings about the files of an evaluation (a stop while writing, names that differ only in case, names that cannot be removed) are fixed in the next PR |
 | 2027-01-01 | Overfit check TC47 (#47) | passed | `experiment=bevformer_v2` from the SigLIP2-distilled backbone, fine-tuned, on 10 training samples of nuScenes-mini without augmentation, 1 sample per step, 120 epochs, 56 min on MPS. On those samples: mAP 0.785 and NDS 0.539 (0.137 and 0.105 after 40 epochs, 0.684 and 0.460 after 80). The speed error stays at 1.6 m/s |
 | 2027-01-01 | Full pipeline TC46, TC51 (#47) | partly | `pipeline=bevformer_v2` on the M6, see the results below. Open: one epoch of the frozen mode through the pipeline command. It ran through `cli.train` only |
-| 2027-01-01 | CI time TC50 (#47) | passed | In #79 pytest takes 3:39 on Python 3.12 and 3:59 on 3.13. The whole build job, with setup, lint and build, takes 5:04 and 5:31 |
+| 2027-01-01 | CI time TC50 (#47) | passed | In #79 pytest takes about 3 to 4 minutes on Python 3.12 and 3.13. The whole build job, with setup, lint and build, takes about 4 to 5.5 minutes |
 
 ## Results on nuScenes-mini (T11.3)
 Official split: 323 training and 81 validation samples. M6 with 32 GB, MPS, one sample per batch, 8 per optimizer step. Scores are those of `make eval` for `best.ckpt`.
@@ -81,7 +81,7 @@ Official split: 323 training and 81 validation samples. M6 with 32 GB, MPS, one 
 | Peak memory | 1.5 GB | 7.0 GB |
 
 - The largest difference in AP from the devkit, for one class at one distance, is 0.0008.
-- The columns do not show which mode is better: the backbone, the epochs and the perspective loss differ too, and NDS changes by up to 0.011 from one epoch to the next.
+- The columns do not show which mode is better: the backbone, the epochs and the perspective loss differ too, and NDS changes by up to 0.016 from one epoch to the next.
 - Neither detector is useful: at least six of the ten classes have an AP of 0. Eight epochs are about 2,600 samples, where one epoch of the full dataset has about 28,000.
 - The fine-tuned run was stopped by a time limit in epoch 2 and continued with `resume=` from the end of epoch 1.
 

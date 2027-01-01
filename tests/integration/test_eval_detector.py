@@ -280,7 +280,7 @@ def test_a_name_that_differs_only_in_case_is_not_removed(tmp_path: Path) -> None
 
 @pytest.mark.parametrize("name", ["a\0b", "a" * 5000, "loop"])
 def test_a_file_that_cannot_be_removed_does_not_stop_the_evaluation(
-    name: str, tmp_path: Path
+    name: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     (tmp_path / "loop").symlink_to("loop")
     (tmp_path / "old.json").touch()
@@ -288,6 +288,7 @@ def test_a_file_that_cannot_be_removed_does_not_stop_the_evaluation(
     write_files(tmp_path, {}, {"new.json": 1})
     assert (tmp_path / "new.json").exists()
     assert not (tmp_path / "old.json").exists()
+    assert ("Could not remove" in caplog.text) == (len(name) > 1000)
 
 
 def test_the_tracker_gets_the_images_but_not_the_large_results(

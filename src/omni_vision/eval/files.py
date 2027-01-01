@@ -43,7 +43,7 @@ def write_files(
     for name in old:
         try:
             _remove(out_dir / name, out_dir, new)
-        except (OSError, ValueError, RuntimeError) as error:
+        except OSError as error:
             log.warning("Could not remove %.200r of the earlier evaluation: %.200s", name, error)
     return written
 
