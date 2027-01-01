@@ -1,0 +1,40 @@
+{
+  "issue": 81,
+  "issue_url": "https://github.com/claudiu-decean/omni_vision/issues/81",
+  "mode": "sub",
+  "sub_issues": [
+    {
+      "task": "T1",
+      "number": 82,
+      "url": "https://github.com/claudiu-decean/omni_vision/issues/82",
+      "linked": true
+    },
+    {
+      "task": "T2",
+      "number": 83,
+      "url": "https://github.com/claudiu-decean/omni_vision/issues/83",
+      "linked": true
+    },
+    {
+      "task": "T3",
+      "number": 84,
+      "url": "https://github.com/claudiu-decean/omni_vision/issues/84",
+      "linked": true
+    },
+    {
+      "task": "T4",
+      "number": 85,
+      "url": "https://github.com/claudiu-decean/omni_vision/issues/85",
+      "linked": true
+    },
+    {
+      "task": "T5",
+      "number": 86,
+      "url": "https://github.com/claudiu-decean/omni_vision/issues/86",
+      "linked": true
+    }
+  ],
+  "repo": "claudiu-decean/omni_vision",
+  "type": "feat",
+  "complete": true
+}

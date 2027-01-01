@@ -5,11 +5,14 @@ A new component must be added to ``CASES``: ``test_every_component_has_a_case`` 
 
 import itertools
 import math
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
+import onnxruntime as ort
 import pytest
 import torch
-from torch import Tensor
+from torch import Tensor, nn
 
 from omni_vision.components import available, build
 from omni_vision.core.boxes import encode_boxes
@@ -260,3 +263,94 @@ def test_metric_contract(name: str) -> None:
     values = metric.compute()
     assert values
     assert all(isinstance(k, str) and v.ndim == 0 for k, v in values.items())
+
+
+class _Call(nn.Module):
+    """A component as a module with tensors in and a tuple of tensors out."""
+
+    def __init__(self, component: nn.Module, call: Callable[..., tuple[Tensor, ...]]) -> None:
+        super().__init__()
+        self.component = component
+        self.call = call
+
+    def forward(self, *inputs: Tensor) -> tuple[Tensor, ...]:
+        return self.call(self.component, *inputs)
+
+
+def _neck_case(name: str) -> tuple[nn.Module, list[tuple[Tensor, ...]]]:
+    channels = [4, 8, 16, 32]
+
+    def call(neck: Any, *pyramid: Tensor) -> tuple[Tensor, ...]:
+        f = neck(list(pyramid))
+        return (f.dense, f.summary, *(f.levels or []))
+
+    pyramid = [torch.rand(2, c, 64 // s, 96 // s) for c, s in zip(channels, PYRAMID, strict=True)]
+    return _Call(_build("neck", name, in_channels=channels), call), [tuple(pyramid)]
+
+
+def _bev_encoder_case(name: str) -> tuple[nn.Module, list[tuple[Tensor, ...]]]:
+    size = SIZES[0]
+
+    def call(encoder: Any, ego2img: Tensor, *levels: Tensor) -> tuple[Tensor, ...]:
+        return (encoder(list(levels), ViewGeometry(ego2img, focal_length(ego2img), size)),)
+
+    levels, views = _inputs(size)
+    # Traced with narrow cameras: a number of cells fixed by tracing is then too small for the next.
+    zoom = torch.diag(torch.tensor([2.0, 2.0, 1.0, 1.0]))
+    zoom[:2, 2] = -torch.tensor([size[1], size[0]]) / 2
+    blind = views.ego2img.clone()
+    blind[..., 2, 3] = -1000  # everything is behind the cameras
+    rigs = (zoom @ views.ego2img, views.ego2img, blind)
+    return _Call(_bev(name), call), [(rig, *levels) for rig in rigs]
+
+
+def _temporal_case(name: str) -> tuple[nn.Module, list[tuple[Tensor, ...]]]:
+    pc_range = tuple(map(float, BEV["pc_range"]))
+    fusion = _build("temporal", name, in_channels=12, pc_range=pc_range)
+    maps = torch.rand(2, 12, 6, 10), torch.rand(2, 2, 12, 6, 10)
+    motion = rigid_transform([0.9, 0, 0, 0.436], [3, -2, 0]).float()
+    examples: list[tuple[Tensor, ...]] = [
+        (*maps, torch.eye(4).repeat(2, 2, 1, 1), torch.ones(2, 2, dtype=torch.bool)),
+        (*maps, motion.repeat(2, 2, 1, 1), torch.tensor([[False, True], [False, False]])),
+    ]
+    return _Call(fusion, lambda module, *inputs: (module(*inputs),)), examples
+
+
+def _head_case(name: str) -> tuple[nn.Module, list[tuple[Tensor, ...]]]:
+    where = {"bev_size": (6, 10), "pc_range": tuple(map(float, BEV["pc_range"]))}
+    head = _build("head", name, in_channels=16, num_classes=4, **where)
+
+    def call(head: Any, bev: Tensor) -> tuple[Tensor, ...]:
+        out = head(bev)
+        return out["logits"], out["boxes"]
+
+    return _Call(head, call), [(torch.rand(2, 16, 6, 10),)]
+
+
+EXPORTS = {
+    "neck": _neck_case,
+    "bev_encoder": _bev_encoder_case,
+    "temporal": _temporal_case,
+    "head": _head_case,
+}
+
+
+@pytest.mark.parametrize(("group", "name"), [(g, n) for g in EXPORTS for n in CASES[g]])
+def test_component_exports_to_onnx(group: str, name: str, tmp_path: Path) -> None:  # TC3
+    """Traced with the first example; the same file must be right for the others (ADR-0007)."""
+    torch.manual_seed(0)
+    module, examples = EXPORTS[group](name)
+    module.eval()
+    with torch.no_grad():
+        for parameter in module.parameters():  # some layers start at zero, which hides errors
+            parameter.add_(0.01 * torch.randn_like(parameter))
+        program = torch.export.export(module, examples[0])
+        path = tmp_path / "component.onnx"
+        torch.onnx.export(program, (), path, dynamo=True, opset_version=18, verbose=False)
+        expected = [module(*example) for example in examples]
+    session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+    names = [i.name for i in session.get_inputs()]
+    for example, want in zip(examples, expected, strict=True):
+        inputs = {n: x.numpy() for n, x in zip(names, example, strict=True)}
+        got = [torch.from_numpy(x) for x in session.run(None, inputs)]
+        torch.testing.assert_close(got, list(want), atol=1e-4, rtol=1e-4)

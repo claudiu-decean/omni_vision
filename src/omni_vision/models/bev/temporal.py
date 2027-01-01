@@ -10,7 +10,7 @@ from torch import Tensor, nn
 
 from omni_vision.core.contracts import check_positive
 from omni_vision.core.registry import register
-from omni_vision.models.bev.sampling import cell_centers
+from omni_vision.models.bev.sampling import cell_centers, limit
 
 
 def warp_bev(
@@ -33,7 +33,7 @@ def warp_bev(
         covered = (grid.abs() <= 1).all(-1)
         # Up to the outer cell centers: beyond them, grid_sample blends the map with zeros.
         edge = 1 - 1 / then.new_tensor([columns, rows])
-        grid = grid.clamp(-edge, edge).view(-1, rows, columns, 2)
+        grid = limit(grid, edge).view(-1, rows, columns, 2)
         warped = nnf.grid_sample(history.float(), grid, align_corners=False)
     return warped, covered.view(-1, 1, rows, columns)
 
