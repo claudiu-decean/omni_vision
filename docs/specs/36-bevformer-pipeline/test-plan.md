@@ -38,7 +38,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC30 | AC4.2 | unit | test_total_is_weighted_bev_plus_perspective_and_logged | tests/unit/test_detect_3d.py | planned |
 | TC31 | AC4.2 | unit | test_hungarian_known_assignment_and_masked_velocity | tests/unit/test_matcher.py | green |
 | TC32 | AC4.3 | unit | test_perspective_gradients_reach_encoder_only_if_trainable | tests/unit/test_perspective.py | planned |
-| TC33 | AC4.3 | unit | test_perspective_targets_known_box_and_focal_scaling | tests/unit/test_perspective.py | planned |
+| TC33 | AC4.3 | unit | test_perspective_targets_known_box_and_focal_scaling | tests/unit/test_perspective.py | green |
 | TC34 | AC4.4 | unit | test_empty_sample_loss_is_finite | tests/unit/test_detect_3d.py | green |
 | TC35 | AC4.5 | unit | test_warp_aligns_static_object_under_ego_motion | tests/unit/test_temporal.py | planned |
 | TC36 | AC4.5 | unit | test_history_has_no_gradient_and_single_frame_works | tests/unit/test_temporal.py | planned |

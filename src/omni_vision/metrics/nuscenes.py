@@ -78,7 +78,10 @@ class NuScenesDetection(Metric):
             sample = self.samples * processes + rank
             self.samples += 1
             if not found["scores"].isfinite().all():
-                raise ValueError("the scores of the detections are not finite")
+                raise ValueError(
+                    "the scores of the detections are not finite. If this happens in "
+                    "training, try a lower optim.lr or trainer.precision=32-true"
+                )
             boxes = found["boxes"].detach()
             columns = [found["labels"], found["scores"].detach()]
             self.detections.append(_rows(sample, columns, boxes))

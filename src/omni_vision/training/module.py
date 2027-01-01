@@ -30,6 +30,7 @@ from omni_vision.training.optim import warmup_cosine
 from omni_vision.utils.redact import redact
 
 TEACHERS_PREFIX = "teachers."
+LOGGED = ("train/loss", "val/loss", "lr", "throughput_img_s", "mem_gb")  # by every run
 
 
 def mem_gb(device: torch.device) -> float | None:
@@ -142,13 +143,20 @@ class OmniLightningModule(pl.LightningModule):
             self.log_dict(values, sync_dist=True)
 
     def on_train_start(self) -> None:
-        """Lightning would notice a monitor that is never logged only after the first epoch."""
-        monitor = self.cfg["trainer"].get("monitor") or ""
-        if self._validated and monitor.startswith("val/") and monitor not in self._validated:
-            raise ConfigError(
-                f"trainer.monitor is '{monitor}', which is never logged. Available: "
-                f"{', '.join(sorted(self._validated))}"
-            )
+        """Lightning would notice a monitor that is never logged only after the first epoch.
+
+        The names of the ``val/`` values are known from the validation before training, so without
+        it only the prefix is checked. Of ``train/`` names, only the prefix is ever checked.
+        """
+        monitor = self.cfg["trainer"].get("monitor")
+        if monitor is None or monitor in LOGGED or monitor.startswith("train/"):
+            return
+        if monitor in self._validated or (monitor.startswith("val/") and not self._validated):
+            return
+        raise ConfigError(
+            f"trainer.monitor is '{monitor}', which is never logged. Available: "
+            f"{', '.join(sorted(self._validated | set(LOGGED)))}"
+        )
 
     def param_groups(self) -> list[dict[str, Any]]:
         """Backbone at ``optim.backbone_lr``; neck, heads and loss weighting at ``optim.lr``.
