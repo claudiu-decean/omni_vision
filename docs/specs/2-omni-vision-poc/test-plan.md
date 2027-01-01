@@ -31,7 +31,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC23 | AC4.1 | unit | test_mps_trainer_sets_mps_fallback_env | tests/unit/test_device.py | green |
 | TC24 | AC4.2 | unit | test_unavailable_accelerator_fails_fast | tests/unit/test_device.py | green |
 | TC25 | AC4.3 | unit | test_auto_prefers_cuda_then_mps_then_cpu_and_logs | tests/unit/test_device.py | green |
-| TC26 | AC4.4 | e2e (manual) | make train-poc on M6 with nuScenes-mini, 1 epoch | n/a (evidence in status.md) | SigLIP2-only epoch passed; DINOv3 waits for HF access |
+| TC26 | AC4.4 | e2e (manual) | make train-poc on M6 with nuScenes-mini, 1 epoch | n/a (evidence in status.md) | green |
 | TC27 | AC4.4 | integration | test_mps_smoke_train_steps (marker mps) | tests/integration/test_mps_smoke.py | green |
 | TC28 | AC5.1 | integration | test_nuscenes_yields_only_camera_keyframes | tests/integration/test_nuscenes.py | green |
 | TC29 | AC5.1 | integration | test_nuscenes_camera_filter_configurable | tests/integration/test_nuscenes.py | green |
@@ -60,7 +60,7 @@ Markers: `integration` (filesystem/Hydra/MLflow/onnxruntime boundaries), `networ
 | TC52 | AC10.1 | CI | `make lint typecheck test build` green on ubuntu-latest, network deselected | .github/workflows/ci.yml | green (ci run 52759505370 on main) |
 | TC53 | AC10.2 | manual | ruleset `protect-main` lists required checks (`gh api repos/.../rulesets`) | n/a | green |
 | TC54 | AC10.3 | unit | test_gated_repo_without_token_raises_actionable_error | tests/unit/test_teachers_hf.py | green |
-| TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | SigLIP2 green locally; DINOv3 waits for HF access |
+| TC55 | AC10.3 | integration | test_real_teachers_load_and_output_shapes (marker network) | tests/integration/test_real_teachers.py | green |
 | TC56 | NFR-security | unit | test_config_snapshot_redacts_token_and_key_fields | tests/unit/test_loggers.py | green |
 | TC57 | NFR-repro | unit | test_same_seed_same_first_step_loss_cpu | tests/unit/test_lightning_module.py | green |
 | TC58 | NFR-observability | unit | test_throughput_and_memory_logged | tests/unit/test_callbacks.py | green |
