@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Self, cast
 
+import torch
 from omegaconf import DictConfig, OmegaConf
 from torch import Tensor, nn
 
@@ -17,6 +18,7 @@ from omni_vision.core.contracts import (
     MULTILEVEL_NECK,
     NECK,
     TASK,
+    TEMPORAL,
     check_contract,
 )
 from omni_vision.core.errors import ConfigError, MissingModalityError
@@ -24,6 +26,8 @@ from omni_vision.core.geometry import focal_length
 from omni_vision.core.registry import REGISTRY
 from omni_vision.core.types import (
     EGO2IMG,
+    EGO_MOTION,
+    HISTORY_VALID,
     IMAGE,
     LIST_KEYS,
     Features,
@@ -44,7 +48,8 @@ def _present(inputs: Mapping[str, Any]) -> list[str]:
 class OmniModel(nn.Module):
     """Encoders -> neck (on the image pyramid) -> fusion (other modalities) -> task heads.
 
-    With a ``bev_encoder``, the images come from several cameras and it follows the neck.
+    With a ``bev_encoder``, the images come from several cameras and it follows the neck. With
+    ``temporal``, it also runs on the earlier frames, without gradients, and the maps are fused.
     """
 
     def __init__(
@@ -54,10 +59,13 @@ class OmniModel(nn.Module):
         fusion: nn.Module,
         tasks: nn.ModuleDict,
         bev_encoder: nn.Module | None = None,
+        temporal: nn.Module | None = None,
+        history: int = 0,
     ) -> None:
         super().__init__()
         self.encoders, self.neck, self.fusion, self.tasks = encoders, neck, fusion, tasks
-        self.bev_encoder = bev_encoder
+        self.bev_encoder, self.temporal = bev_encoder, temporal
+        self.history = history  # the number of earlier frames that temporal was built for
         self._frozen: tuple[str, ...] = ()
 
     def freeze(self, names: Sequence[str]) -> None:
@@ -118,12 +126,41 @@ class OmniModel(nn.Module):
                 f"{EGO2IMG} must be [B,T,N,4,4] like the images, {expected}, "
                 f"got {list(inputs[EGO2IMG].shape)}"
             )
-        current, ego2img = image[:, -1], inputs[EGO2IMG][:, -1]
+        # The current frame first: autocast keeps the weights it has cast, and those of a pass
+        # without gradients would cut off the gradients of the next one.
+        f = self._frame_features(image[:, -1], inputs[EGO2IMG][:, -1])
+        if self.temporal is not None:
+            f.bev = self._fuse(cast(Tensor, f.bev), image[:, :-1], inputs)
+        return f
+
+    def _frame_features(self, image: Tensor, ego2img: Tensor) -> Features:
+        """Features of one frame: images ``[B, N, 3, H, W]`` and cameras ``[B, N, 4, 4]``."""
         h, w = image.shape[-2:]
-        f: Features = self.neck(self.encoders[IMAGE](current.flatten(0, 1)))
+        f: Features = self.neck(self.encoders[IMAGE](image.flatten(0, 1)))
         f.views = ViewGeometry(ego2img, focal_length(ego2img), (h, w))
         f.bev = cast(nn.Module, self.bev_encoder)(f.levels, f.views)
         return f
+
+    def _fuse(self, bev: Tensor, earlier: Tensor, inputs: Mapping[str, Tensor]) -> Tensor:
+        for key in (EGO_MOTION, HISTORY_VALID):
+            if key not in inputs:
+                raise MissingModalityError("temporal", key, _present(inputs))
+        b, k = earlier.shape[:2]
+        if k != self.history:
+            raise ValueError(
+                f"model.temporal was built for {self.history} earlier frames, but the images have "
+                f"{k}; data.history must be the same as in training"
+            )
+        with torch.no_grad():
+            frames = self._frame_features(
+                earlier.flatten(0, 1), inputs[EGO2IMG][:, :-1].flatten(0, 1)
+            )
+        maps = cast(Tensor, frames.bev)
+        history = maps.view(b, k, *maps.shape[1:])
+        fused: Tensor = cast(nn.Module, self.temporal)(
+            bev, history, inputs[EGO_MOTION], inputs[HISTORY_VALID]
+        )
+        return fused
 
     def forward(
         self, inputs: Mapping[str, Tensor], tasks: Collection[str] | None = None
@@ -166,24 +203,50 @@ def _build_bev_encoder(
     return encoder
 
 
+def _build_temporal(model_cfg: Mapping[str, Any], bev_encoder: Any) -> tuple[nn.Module | None, int]:
+    """The fusion and its number of earlier frames. Without any, there is nothing to fuse."""
+    cfg = model_cfg.get("temporal")
+    if cfg is None or not cfg.get("history"):
+        return None, 0
+    path = "model.temporal"
+    if bev_encoder is None:
+        raise ConfigError(f"{path} fuses BEV maps, so it needs model.bev_encoder, which is not set")
+    temporal: nn.Module = build(
+        "temporal",
+        cfg,
+        path=path,
+        in_channels=bev_encoder.out_channels,
+        pc_range=tuple(bev_encoder.pc_range),
+    )
+    check_contract(temporal, TEMPORAL, path=path, name=cfg["name"])
+    return temporal, len(cfg["history"])
+
+
 def _task_inputs(
-    key: str, cfg: Mapping[str, Any], neck: Any, neck_name: str, bev_encoder: nn.Module | None
+    key: str,
+    cfg: Mapping[str, Any],
+    neck: Any,
+    neck_name: str,
+    bev_encoder: nn.Module | None,
+    temporal: nn.Module | None,
 ) -> dict[str, Any]:
     """The sizes that a task is built with."""
     path = f"tasks.{key}"
     # build() reports a missing name.
     task = REGISTRY.get("task", str(cfg["name"]), path=path) if "name" in cfg else None
-    if getattr(task, "reads_levels", False):
+    reads_bev, reads_levels = (getattr(task, k, False) for k in ("reads_bev", "reads_levels"))
+    if (reads_bev or reads_levels) and bev_encoder is None:  # only it takes several cameras
+        raise ConfigError(f"{path}: '{cfg['name']}' needs model.bev_encoder, which is not set")
+    if reads_levels:
         check_contract(neck, MULTILEVEL_NECK, path="model.neck", name=neck_name)
         return {"in_channels": neck.out_channels, "level_strides": tuple(neck.level_strides)}
-    if not getattr(task, "reads_bev", False):
+    if not reads_bev:
         channels = {"dense_channels": neck.out_channels, "summary_channels": neck.summary_channels}
         return dict(channels)
-    if bev_encoder is None:
-        raise ConfigError(f"{path}: '{cfg['name']}' needs model.bev_encoder, which is not set")
     bev: Any = bev_encoder
+    last: Any = temporal or bev_encoder
     return {
-        "in_channels": bev.out_channels,
+        "in_channels": last.out_channels,
         "bev_size": bev.bev_size,
         "pc_range": bev.pc_range,
     }
@@ -224,9 +287,11 @@ def build_model(
         in_channels={m: e.out_channels for m, e in encoders.items() if m != IMAGE},
     )
     bev_encoder = _build_bev_encoder(model_cfg, neck, extra=sorted(set(encoders) - {IMAGE}))
+    temporal, history = _build_temporal(model_cfg, bev_encoder)
     tasks: dict[str, Task] = {}
     for key, tcfg in tasks_cfg.items():
-        inputs = _task_inputs(key, tcfg, neck, model_cfg["neck"]["name"], bev_encoder)
+        neck_name = model_cfg["neck"]["name"]
+        inputs = _task_inputs(key, tcfg, neck, neck_name, bev_encoder, temporal)
         extra = {"task_name": key, **inputs}
         if "teacher" in tcfg:
             if tcfg["teacher"] not in teacher_dims:
@@ -245,4 +310,12 @@ def build_model(
                 why = " because it has no teacher" if method == "targets" else ""
                 raise ConfigError(f"tasks.{key}: '{tcfg['name']}' must define {method}(){why}")
         tasks[key] = task
-    return OmniModel(nn.ModuleDict(encoders), neck, fusion, nn.ModuleDict(tasks), bev_encoder)
+    return OmniModel(
+        nn.ModuleDict(encoders),
+        neck,
+        fusion,
+        nn.ModuleDict(tasks),
+        bev_encoder,
+        temporal,
+        history,
+    )

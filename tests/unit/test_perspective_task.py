@@ -202,13 +202,35 @@ def test_perspective_gradients_reach_encoder_only_if_trainable(
     assert not caplog.records
 
 
-def test_the_task_needs_the_levels_of_the_neck() -> None:
+def test_the_task_needs_a_bev_encoder_and_the_levels_of_the_neck() -> None:
     cfg = compose(DETECTOR)
-    cfg.model.bev_encoder = None
-    cfg.model.neck = {"name": "fpn_lite", "out_channels": 16}
+    cfg.data.history = []
     tasks = {"extra": cfg.tasks.perspective}
+    cfg.model.neck = {"name": "fpn_lite", "out_channels": 16}
     with pytest.raises(ConfigError, match=r"model\.neck.*'fpn_lite'.*level_strides"):
         build_model(cfg.model, tasks, {})
+    cfg.model.bev_encoder = None
+    with pytest.raises(ConfigError, match=r"tasks\.extra: 'perspective_3d' needs model\.bev_enc"):
+        build_model(cfg.model, tasks, {})
+
+
+@pytest.mark.parametrize(
+    ("limit", "learns"), [(48, [True, False, False]), (5, [False, True, False])]
+)
+def test_the_task_uses_its_extent_limits(limit: float, learns: list[bool]) -> None:
+    """The box has an extent of 10 px; the second point is on the level of the larger boxes."""
+    centerness = torch.zeros(1, 3, requires_grad=True)
+    out = {**_out(), "levels": torch.tensor([0, 1, 0]), "centerness": centerness}
+    _task(extent_limits=[limit]).loss(out, _target())["centerness"].backward()
+    assert centerness.grad is not None
+    assert centerness.grad[0].ne(0).tolist() == learns
+
+
+def test_a_new_head_finds_almost_nothing() -> None:
+    task = _task()
+    levels = [torch.rand(1, 8, 8, 12), torch.rand(1, 8, 4, 6)]
+    f = Features(dense=levels[1], summary=torch.zeros(1, 8), levels=levels)
+    assert float(task(f)["logits"].detach().sigmoid().max()) < 0.05
 
 
 @pytest.mark.parametrize(

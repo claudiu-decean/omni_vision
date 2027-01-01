@@ -8,5 +8,5 @@ num_convs: 2
 # this is six cells of each level.
 extent_limits: [48, 96, 192]
 class_weight: 1.0
-box_weight: 1.0
+box_weight: 1.0  # the depth counts like the other values, because it is a logarithm
 velocity_weight: 0.05  # of the velocity within the box loss
