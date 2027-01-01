@@ -25,6 +25,7 @@ DETECTOR = [
     "model.bev_encoder.num_layers=1",
     "model.bev_encoder.num_cameras=3",
     "tasks.detect_3d.num_classes=3",
+    "tasks.perspective.num_classes=3",
     "tasks.detect_3d.head.num_queries=5",
     "tasks.detect_3d.head.num_layers=1",
     "data=synthetic_multiview",
@@ -75,6 +76,7 @@ def test_trying_a_detector_leaves_the_model_as_it_was(monkeypatch: pytest.Monkey
     [
         (["data=synthetic", "~data.history"], r"\[B,T,N,3,H,W\]|ego2img"),
         (["tasks.detect_3d.num_classes=2"], r"tasks\.detect_3d\.num_classes is 2.*3 classes"),
+        (["tasks.perspective.num_classes=2"], r"tasks\.perspective\.num_classes is 2.*3 classes"),
         (["data.cameras=4"], r"num_cameras is 3, got 4"),
         (["trainer.monitor=val/detect_3d/NSD"], r"val/detect_3d/NSD.*never logged.*NDS"),
         (["data.num_train=0"], r"data\.num_train is 0"),

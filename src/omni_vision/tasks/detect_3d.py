@@ -11,7 +11,6 @@ from torchvision.ops import sigmoid_focal_loss
 
 from omni_vision.core.boxes import decode_boxes, encode_boxes
 from omni_vision.core.contracts import check_positive, check_weights
-from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import build, register
 from omni_vision.core.types import (
     BOXES_3D,
@@ -24,19 +23,11 @@ from omni_vision.core.types import (
     TeacherOutput,
 )
 from omni_vision.tasks.base import Task
+from omni_vision.tasks.labels import labeled_boxes, loss_divisor
 
 VELOCITY = 8  # encoded boxes from here on
 
 Target = dict[str, list[Tensor]]  # "labels" [G] and encoded "boxes" [G, 10] of each sample
-
-
-def _divisor(boxes: int, device: torch.device) -> Tensor:
-    """The number of boxes, averaged over the processes so that all of them scale alike."""
-    count = torch.tensor(float(boxes), device=device)
-    if torch.distributed.is_available() and torch.distributed.is_initialized():
-        torch.distributed.all_reduce(count)
-        count = count / torch.distributed.get_world_size()
-    return count.clamp(min=1)
 
 
 @register("task", "detect_3d")
@@ -97,18 +88,9 @@ class Detect3DTask(Task):
 
     def targets(self, batch: Batch, teachers: Mapping[str, TeacherOutput]) -> Target:
         """The labeled boxes whose center is inside the BEV."""
-        for key in (BOXES_3D, LABELS_3D):
-            if key not in batch:
-                raise ConfigError(f"tasks.{self.name} needs '{key}', which the data does not have")
         target: Target = {"labels": [], "boxes": []}
         x0, y0, _, x1, y1, _ = self.pc_range
-        for boxes, labels in zip(batch[BOXES_3D], batch[LABELS_3D], strict=True):
-            unknown = labels[(labels < 0) | (labels >= self.num_classes)]
-            if len(unknown):
-                raise ValueError(
-                    f"tasks.{self.name}.num_classes is {self.num_classes}, "
-                    f"but the data has the label {int(unknown[0])}"
-                )
+        for boxes, labels in labeled_boxes(batch, self.name, self.num_classes):
             x, y = boxes[:, 0], boxes[:, 1]
             inside = (x > x0) & (x < x1) & (y > y0) & (y < y1)
             target["labels"].append(labels[inside])
@@ -140,7 +122,7 @@ class Detect3DTask(Task):
         return cls / divisor, box / divisor
 
     def loss(self, out: TaskOutput, target: Target) -> dict[str, Tensor]:
-        divisor = _divisor(sum(map(len, target["labels"])), out["logits"].device)
+        divisor = loss_divisor(sum(map(len, target["labels"])), out["logits"].device)
         total = []
         for layer in range(len(out["logits"])):
             cls, box = self._layer_loss(out, target, layer, divisor)

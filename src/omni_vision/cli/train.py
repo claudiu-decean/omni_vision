@@ -15,7 +15,7 @@ import signal
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import hydra
 import lightning as pl
@@ -26,8 +26,11 @@ from omegaconf import DictConfig, OmegaConf, open_dict
 from omni_vision.cache.reader import open_cache
 from omni_vision.config import CONFIG_DIR, validate
 from omni_vision.core.errors import ConfigError
+from omni_vision.core.types import IMAGE
 from omni_vision.data.datamodule import OmniDataModule
+from omni_vision.models.omni import OmniModel
 from omni_vision.pipeline.splits import leaks
+from omni_vision.tasks.base import Task
 from omni_vision.training.callbacks import build_callbacks
 from omni_vision.training.checkpoint import init_modules
 from omni_vision.training.loggers import build_logger, log_run_info
@@ -72,6 +75,18 @@ def warn_about_leaks(runs: Sequence[Mapping[str, Any]], cfg: Mapping[str, Any]) 
         )
 
 
+def warn_about_frozen_encoder(model: OmniModel) -> None:
+    """Warn if a task that exists to train the image encoder cannot do so."""
+    names = [name for name, task in model.tasks.items() if cast(Task, task).reads_levels]
+    if names and not any(p.requires_grad for p in model.encoders[IMAGE].parameters()):
+        log.warning(
+            "the image encoder is frozen, so perspective supervision (tasks.%s) cannot adapt it "
+            "and trains only the neck. Fine-tune the encoder, or remove the task with ~tasks.%s",
+            names[0],
+            names[0],
+        )
+
+
 def train(
     cfg: DictConfig, out_dir: Path, callbacks: Sequence[pl.Callback] = ()
 ) -> tuple[OmniLightningModule, pl.Trainer]:
@@ -94,6 +109,7 @@ def train(
             module.model, init["ckpt"], init["modules"], init["weights"], plain["data"]
         )
         warn_about_leaks(module.data_history, plain)
+    warn_about_frozen_encoder(module.model)
     maybe_compile(module.model, enabled=device.compile)
     log_run_info(logger, plain)
     trainer.fit(

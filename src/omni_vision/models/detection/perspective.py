@@ -25,7 +25,7 @@ CENTERNESS_DECAY = 2.5 / math.sqrt(2)  # per cell
 
 @dataclass
 class CameraBoxes:
-    """The boxes whose center one camera sees."""
+    """The boxes that one camera sees. The center can be just outside the image."""
 
     labels: Tensor  # [G]
     centers: Tensor  # [G, 2]: the projected 3D center in pixels
@@ -60,7 +60,7 @@ def boxes_in_cameras(
         height, width = image_size
         centers, depth = project(boxes[:, :3], ego2img)
         x, y = centers.unbind(-1)
-        seen = (depth > NEAR) & (x >= 0) & (x < width) & (y >= 0) & (y < height)
+        inside = (x >= 0) & (x < width) & (y >= 0) & (y < height)
 
         corners, corner_depth = project(box_corners(boxes).flatten(0, 1), ego2img)
         corners = corners.reshape(len(ego2img), len(boxes), 8, 2)
@@ -69,6 +69,8 @@ def boxes_in_cameras(
         extents = (corners - centers.unsqueeze(2)).abs().flatten(2).amax(-1)
         # A box that reaches behind the camera has no 2D box; it fills the image.
         whole = (corner_depth.reshape(len(ego2img), len(boxes), 8) > NEAR).all(-1)
+        visible = (corners.amax(2) > corners.amin(2)).all(-1)  # some of the 2D box is inside
+        seen = (depth > NEAR) & (inside | (whole & visible))
         extents = extents.where(whole, float(max(image_size)))
 
         ray = boxes[None, :, :2] - _camera_positions(ego2img)[:, None, :2]
@@ -99,6 +101,7 @@ def assign_points(
     """Give each feature point the closest box center within ``radius`` cells, if there is one.
 
     ``points`` are pixels ``[L, 2]``, ``strides`` and ``levels`` are those of their feature map.
+    Pixel centers are whole numbers, so cell ``i`` of a map is at ``(i + 0.5) * stride - 0.5``.
     ``extent_limits`` are ascending and split the boxes over the levels by size: level ``i``
     learns the boxes with an extent from limit ``i - 1`` up to limit ``i``.
     """

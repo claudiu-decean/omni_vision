@@ -62,7 +62,7 @@ IMAGE_ENCODER: Contract = {
 NECK: Contract = {"out_channels": _SIZE, "summary_channels": _SIZE}
 MULTILEVEL_NECK: Contract = {
     "level_strides": Attribute(
-        "the strides of its feature levels, which model.bev_encoder reads",
+        "the strides of its feature levels, which model.bev_encoder and some tasks read",
         lambda v: isinstance(v, list | tuple) and len(v) > 0 and all(map(_is_size, v)),
     ),
 }

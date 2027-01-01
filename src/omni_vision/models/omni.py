@@ -167,12 +167,15 @@ def _build_bev_encoder(
 
 
 def _task_inputs(
-    key: str, cfg: Mapping[str, Any], neck: Any, bev_encoder: nn.Module | None
+    key: str, cfg: Mapping[str, Any], neck: Any, neck_name: str, bev_encoder: nn.Module | None
 ) -> dict[str, Any]:
     """The sizes that a task is built with."""
     path = f"tasks.{key}"
     # build() reports a missing name.
     task = REGISTRY.get("task", str(cfg["name"]), path=path) if "name" in cfg else None
+    if getattr(task, "reads_levels", False):
+        check_contract(neck, MULTILEVEL_NECK, path="model.neck", name=neck_name)
+        return {"in_channels": neck.out_channels, "level_strides": tuple(neck.level_strides)}
     if not getattr(task, "reads_bev", False):
         channels = {"dense_channels": neck.out_channels, "summary_channels": neck.summary_channels}
         return dict(channels)
@@ -223,7 +226,8 @@ def build_model(
     bev_encoder = _build_bev_encoder(model_cfg, neck, extra=sorted(set(encoders) - {IMAGE}))
     tasks: dict[str, Task] = {}
     for key, tcfg in tasks_cfg.items():
-        extra = {"task_name": key, **_task_inputs(key, tcfg, neck, bev_encoder)}
+        inputs = _task_inputs(key, tcfg, neck, model_cfg["neck"]["name"], bev_encoder)
+        extra = {"task_name": key, **inputs}
         if "teacher" in tcfg:
             if tcfg["teacher"] not in teacher_dims:
                 raise ConfigError(

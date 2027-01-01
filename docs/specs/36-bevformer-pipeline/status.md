@@ -48,6 +48,8 @@
 | 2027-01-01 | Build T7.3 (#43) | green | The scores are logged after each validation and `best.ckpt` has the highest NDS. Two CPU processes give the scores of one. Also run on MPS. The metric takes 1.3 s for 6019 samples with 300 detections each |
 | 2027-01-01 | PR review #71 | approved | One round by a separate reviewer agent. The logged scores equal those it computed by hand from the checkpoint, and it repeated its 23 comparisons with the devkit. The tests and the monitor check it asked for are in the first T8 PR |
 | 2027-01-01 | Build T8.1 (#44) | green | On 41 real training samples at 448x800, the cameras see 1,653 box centers and each one gets at least one feature point. Decoding the targets with an independent calculation gives the labeled centers back within 4e-5 m and the headings within 1e-6 |
+| 2027-01-01 | PR review #72 | approved | One round by a separate reviewer agent, whose own calculation of the targets agrees for 3,898 boxes in cameras with pitch and roll. Its findings (centers just outside the image, where a feature cell is, a monitor check that was too strict) are fixed in the T8.2 PR |
+| 2027-01-01 | Build T8.2 (#44) | green | The perspective head alone, 1280 steps on synthetic scenes: on unseen samples the median depth error is about 5% and 84% of the headings are within 30 degrees. On nuScenes-mini at 448x800, fine-tuning on MPS takes 2.42 s per step instead of 2.29 and 9.1 GB instead of 8.0. At the first step the gradient of the image encoder is 4.2 instead of 1.0 |
 
 ## Decisions
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.
