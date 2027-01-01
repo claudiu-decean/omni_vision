@@ -127,6 +127,12 @@ def test_settings_without_an_effect_on_the_result_may_change(stopped: Path) -> N
     config = state.stages["backbone"]["config"]
     config["model"]["bev_encoder"] = {"recompute_layers": True}
     state.update("backbone", config=config)
+    config["model"]["bev_encoder"] = {"num_layers": 2}
+    state.update("backbone", config=config)
+    with pytest.raises(ConfigError, match=r"'backbone' is finished.*\n.*bev_encoder\.num_layers"):
+        _resume(stopped)
+    config["model"]["bev_encoder"] = {"recompute_layers": True}
+    state.update("backbone", config=config)
     assert list(_resume(stopped).commands) == ["second"]
 
 

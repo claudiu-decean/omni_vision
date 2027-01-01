@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+import mlflow
 import pytest
 import torch
 from PIL import Image
@@ -19,6 +20,7 @@ from omni_vision.core.errors import ConfigError
 from omni_vision.core.geometry import quaternion_matrix, rigid_transform
 from omni_vision.data.synthetic_multiview import SyntheticMultiviewDataset
 from omni_vision.eval.detection import to_nuscenes
+from omni_vision.eval.files import write_files
 from omni_vision.tasks.detect_3d import Detect3DTask
 from omni_vision.utils.bev_image import draw_bev
 from tests.integration.test_detector_train import BEVFORMER, TINY
@@ -222,9 +224,53 @@ def test_only_files_of_the_earlier_evaluation_are_removed(detector: Path, tmp_pa
     assert found == {*mine, images[0], "results_detect_3d.json", "eval.json"}
     assert (tmp_path / "outside.png").exists()
 
-    (out / "eval.json").write_text("{")  # damaged: nothing is known, so nothing is removed
-    _eval(detector, out, "bev_samples=0")
-    assert (out / images[0]).exists()
+
+@pytest.mark.parametrize(
+    ("old", "damaged"),
+    [
+        ("{", True),
+        ("[1]", True),
+        ('{"files": null}', True),
+        ('{"files": "a"}', True),
+        ('{"files": {"a": 1}}', True),
+        ('{"files": ["a", 3]}', True),
+        ('{"ckpt": "x"}', False),  # from before the files were listed
+        ('{"files": ["eval.json", "b"]}', False),
+    ],
+)
+def test_nothing_is_removed_that_is_not_surely_listed(
+    old: str, damaged: bool, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "a").touch()
+    (tmp_path / "eval.json").write_text(old)
+    result = write_files(tmp_path, {"samples": 1}, {"c/b.json": [1]})
+    assert result == {"samples": 1, "files": ["c/b.json"]}
+    assert json.loads((tmp_path / "eval.json").read_text()) == result
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a", "c", "eval.json"]
+    assert ("is damaged" in caplog.text) == damaged
+
+
+def test_a_stop_while_writing_keeps_the_earlier_evaluation(tmp_path: Path) -> None:
+    write_files(tmp_path, {"run": 1}, {"old.json": 1})
+    with pytest.raises(TypeError):
+        write_files(tmp_path, {"run": 2}, {"new.json": 2, "bad.json": object()})
+    assert (tmp_path / "old.json").exists()
+    assert json.loads((tmp_path / "eval.json").read_text()) == {"run": 1, "files": ["old.json"]}
+
+
+def test_the_tracker_gets_the_images_but_not_the_large_results(
+    detector: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # MLflow writes its default artifact folder to the cwd
+    uri = f"sqlite:///{tmp_path}/mlflow.db"
+    tracker = ["logger=mlflow", f"logger.tracking_uri={uri}"]
+    _eval(detector, tmp_path / "eval", "bev_samples=1", *tracker)
+    client = mlflow.MlflowClient(tracking_uri=uri)
+    exp = client.get_experiment_by_name("omni_vision")
+    assert exp is not None
+    (run,) = client.search_runs([exp.experiment_id])
+    found = {f.path for d in (None, "bev") for f in client.list_artifacts(run.info.run_id, d)}
+    assert found == {"config.yaml", "eval.json", "bev", "bev/000-detect_3d.png"}
 
 
 def test_the_chosen_weights_are_evaluated(tmp_path: Path) -> None:

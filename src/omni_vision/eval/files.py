@@ -18,11 +18,13 @@ SUMMARY = "eval.json"
 def write_files(
     out_dir: Path, summary: Mapping[str, Any], files: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """Replace the files of the evaluation that wrote ``out_dir`` before, perhaps of another
-    checkpoint. ``files`` maps paths in ``out_dir`` to images or to content for JSON.
+    """Write ``files``, which maps paths in ``out_dir`` to images or to content for JSON.
 
-    Returns the summary as it is written to ``eval.json``, which also lists the files."""
-    _remove_old_files(out_dir)
+    Returns the summary as it is written to ``eval.json``, which also lists the files. Those that
+    the summary before it lists are removed: they may belong to another checkpoint. Files with the
+    same name are replaced, and all others stay.
+    """
+    old = _listed(out_dir / SUMMARY)
     for name, content in files.items():
         path = out_dir / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -31,19 +33,27 @@ def write_files(
         else:
             path.write_text(json.dumps(content))
     written = {**summary, "files": list(files)}
-    (out_dir / SUMMARY).write_text(json.dumps(written, indent=2))
+    new = out_dir / f"{SUMMARY}.tmp"
+    new.write_text(json.dumps(written, indent=2))
+    new.replace(out_dir / SUMMARY)
+    kept = {(out_dir / name).resolve() for name in (*files, SUMMARY)}
+    for path in (out_dir / name for name in old):
+        inside = path.resolve().is_relative_to(out_dir.resolve())
+        if path.is_file() and inside and path.resolve() not in kept:
+            path.unlink()
     return written
 
 
-def _remove_old_files(out_dir: Path) -> None:
-    """Only those that the old summary lists; anything else may be the user's."""
+def _listed(summary: Path) -> list[str]:
+    """The files that an earlier evaluation wrote; none if its summary cannot be trusted."""
     try:
-        names = json.loads((out_dir / SUMMARY).read_text()).get("files", [])
+        data = json.loads(summary.read_text())
     except FileNotFoundError:
-        return
+        return []
     except ValueError:
-        log.warning("%s is damaged, so older files are left in %s", SUMMARY, out_dir)
-        return
-    for path in (out_dir / name for name in names):
-        if path.is_file() and path.resolve().is_relative_to(out_dir.resolve()):
-            path.unlink()
+        data = None
+    names = data.get("files", []) if isinstance(data, dict) else None
+    if isinstance(names, list) and all(isinstance(name, str) for name in names):
+        return names
+    log.warning("%s is damaged, so the files of that evaluation are not removed", summary)
+    return []
