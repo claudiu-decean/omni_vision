@@ -45,19 +45,32 @@ Useful overrides, passed as `make train-poc ARGS="..."`:
 | Train in stages (`configs/pipeline/`) | `make train-pipeline ARGS="pipeline=tiny"`; reuse a backbone with `stages.backbone.ckpt=<path>`; continue a stopped pipeline with `resume=<run dir>` |
 | Use W&B, or no tracker | `logger=wandb` (needs the `wandb` extra) or `logger=none` |
 
-**3D detection** (in progress): this trains BEVFormer v2 on the six cameras of nuScenes-mini, with a
-distilled backbone. The backbone must have used the same scene split, here `last`. Use
-`model/bev_encoder=ipm` for a simpler BEV encoder.
-```bash
-make train ARGS="experiment=bevformer_v2 data.val_split=last init.ckpt=<run dir>/checkpoints/best.ckpt"
-```
-
 **Faster training:** run the teachers once and reuse their features. This trains without
 augmentation.
 ```bash
 make cache-teachers ARGS="experiment=poc_distill teacher_provider.cache_dir=cache/mini"
 make train-poc ARGS="teacher_provider.mode=offline teacher_provider.cache_dir=cache/mini data.augment=false"
 ```
+
+## Detect 3D objects
+This distills ConvNeXt-Tiny from DINOv3 and SigLIP2, then trains BEVFormer v2 on top of it, on the
+six cameras of nuScenes-mini:
+```bash
+make train-pipeline ARGS="pipeline=bevformer_v2"
+make eval ARGS="ckpt=<run dir>/detector/checkpoints/best.ckpt"   # scores, results file and BEV images
+```
+
+| Goal | Add to the pipeline's `ARGS` |
+|---|---|
+| Keep the backbone fixed (faster) instead of fine-tuning it | `stages.detector.freeze=[encoders.image]` |
+| Use a backbone you already have | `stages.backbone.ckpt=<path>`; it must have used the same scene split. For one from `make train-poc`, also `\"common=['data.val_split=last']\"` |
+| Continue a stopped pipeline | `resume=<run dir>` |
+
+The stages are in [`configs/pipeline/bevformer_v2.yaml`](configs/pipeline/bevformer_v2.yaml), and the
+detector is in `configs/experiment/bevformer_v2.yaml`. You can swap any part, for example
+`model/bev_encoder=ipm` for a simpler BEV encoder; see
+[how to add your own](docs/add-a-component.md). nuScenes-mini is too small for good scores: it shows
+that everything works, and real quality needs the full dataset.
 
 For an NVIDIA GPU, see the [cloud GPU runbook](docs/runbooks/cloud-gpu.md).
 
@@ -81,6 +94,7 @@ for AI-agent instructions.
 ## Project docs
 - Specs: [docs/specs/](docs/specs/)
 - Architecture decisions: [docs/adr/](docs/adr/)
+- How to [add or swap a component](docs/add-a-component.md)
 - Runbooks: [docs/runbooks/](docs/runbooks/)
 
 ## License

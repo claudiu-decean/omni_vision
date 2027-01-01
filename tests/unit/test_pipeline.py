@@ -383,6 +383,38 @@ def test_different_val_splits_fail_before_training(tiny_ckpt: Path) -> None:  # 
         _plan(reuse, second=_split("official"))
 
 
+@pytest.fixture
+def official_nuscenes(fake_nuscenes: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """``fake_nuscenes`` with a scene of the official train split and the two of the val split."""
+    table = fake_nuscenes / "v1.0-mini" / "scene.json"
+    text = table.read_text()
+    for old, new in (("0000", "0061"), ("0001", "0103"), ("0002", "0916")):
+        text = text.replace(f"scene-{old}", f"scene-{new}")
+    table.write_text(text)
+    monkeypatch.setenv("NUSCENES_ROOT", str(fake_nuscenes))
+    return fake_nuscenes
+
+
+@pytest.mark.usefixtures("official_nuscenes")
+def test_the_shipped_pipeline_trains_a_backbone_and_then_the_detector() -> None:
+    def plan(*changes: str) -> list[Stage]:
+        return load_plan(compose(["pipeline=bevformer_v2", *changes], config_name="pipeline"))
+
+    backbone, detector = plan()
+    assert (backbone.name, detector.name) == ("backbone", "detector")
+    first, second = (compose(list(stage.overrides)) for stage in (backbone, detector))
+    assert set(first.tasks) == {"distill_dinov3", "distill_siglip2"}
+    assert set(second.tasks) == {"detect_3d", "perspective"}
+    assert first.data.val_split == second.data.val_split == "official"
+    assert detector.init is not None
+    assert (detector.init.stage, detector.init.modules) == ("backbone", ("encoders.image",))
+    assert detector.freeze == ()
+    frozen = plan("stages.detector.freeze=[encoders.image]")[1]
+    assert frozen.freeze == ("encoders.image",)
+    with pytest.raises(ConfigError, match=r"stages\.detector.*scene-0103.*'backbone'"):
+        plan("stages.backbone.overrides=['experiment=poc_distill','data.val_split=last']")
+
+
 def test_the_history_of_an_existing_checkpoint_counts(tiny_ckpt: Path) -> None:
     def data(split: str) -> dict[str, Any]:
         return {"name": "nuscenes", "version": "v1.0-mini", "val_split": split, "val_scenes": 2}

@@ -1,0 +1,7 @@
+# BEVFormer v2 encoder for the full dataset on a cloud GPU: 0.51 m cells, 6 layers.
+defaults:
+  - bevformer_v2_small
+  - _self_
+bev_size: [200, 200]
+num_layers: 6
+recompute_layers: true  # about a third slower, but keeps one layer's activations instead of six

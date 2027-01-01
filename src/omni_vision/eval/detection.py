@@ -13,9 +13,12 @@ from torch import Tensor
 
 from omni_vision.components import build
 from omni_vision.core.boxes import DETECTION_CLASSES
-from omni_vision.core.types import BOXES_3D, LABELS_3D, META, Batch
+from omni_vision.core.errors import ConfigError
+from omni_vision.core.types import META, Batch
+from omni_vision.eval.files import remove_old_files
 from omni_vision.models.omni import OmniModel
 from omni_vision.tasks.detect_3d import Detect3DTask
+from omni_vision.tasks.labels import labeled_boxes
 from omni_vision.utils.bev_image import draw_bev
 
 MAX_BOXES = 500  # per sample, a rule of the benchmark
@@ -108,16 +111,17 @@ def evaluate_detector(
     tasks = detection_tasks(model)
     metrics = {name: build("metric", {"name": "nuscenes_detection"}) for name in tasks}
     results: dict[str, dict[str, Any]] = {name: {} for name in tasks}
+    remove_old_files(out_dir)
     samples = 0
     for batch in batches:
         metas = batch[META]
         moved = _to_device(batch, device)
         outputs = model(moved, tasks=tasks)
-        truth = [
-            {"boxes": boxes, "labels": labels}
-            for boxes, labels in zip(moved[BOXES_3D], moved[LABELS_3D], strict=True)
-        ]
         for name, task in tasks.items():
+            truth = [
+                {"boxes": boxes, "labels": labels}
+                for boxes, labels in labeled_boxes(moved, name, task.num_classes)
+            ]
             found = task.detections(outputs[name])
             metrics[name].update(found, truth)
             for j, (one, real, meta) in enumerate(zip(found, truth, metas, strict=True)):
@@ -128,6 +132,8 @@ def evaluate_detector(
                     image = draw_bev(shown, real, task.pc_range)
                     image.save(out_dir / "bev" / f"{samples + j:03d}-{name}.png")
         samples += len(metas)
+    if not samples:
+        raise ConfigError("there are no validation samples to evaluate; see data.val_split")
     for name, entries in results.items():
         path = out_dir / f"results_{name}.json"
         path.write_text(json.dumps({"meta": SENSORS, "results": entries}))

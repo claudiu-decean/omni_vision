@@ -174,6 +174,69 @@ def test_data_that_does_not_fit_the_detector_is_refused(detector: Path, tmp_path
         _eval(detector, tmp_path, "+data.history=[-2]")
 
 
+@pytest.mark.filterwarnings("ignore:Checkpoint directory")
+def test_earlier_frames_may_be_listed_in_any_order(tmp_path: Path) -> None:
+    small = ["data.num_train=2", "trainer.max_epochs=1", "data.history=[-1,-2]"]
+    train(compose([*TINY, *BEVFORMER, *small]), tmp_path)
+    last = tmp_path / "checkpoints/last.ckpt"
+    small[1:] = ["trainer.max_epochs=2", "data.history=[-2,-1]", f"ckpt_path='{last}'"]
+    train(compose([*TINY, *BEVFORMER, *small]), tmp_path)
+    _eval(last, tmp_path / "eval", "+data.history=[-1,-2]", "bev_samples=0")
+
+
+def test_data_without_samples_or_with_unknown_classes_is_refused(
+    detector: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(ConfigError, match="no validation samples"):
+        _eval(detector, tmp_path, "+data.num_val=0")
+    get = SyntheticMultiviewDataset.__getitem__
+
+    def unknown(self: SyntheticMultiviewDataset, index: int) -> Any:
+        sample = get(self, index)
+        return {**sample, "labels_3d": torch.full_like(sample["labels_3d"], 4)}
+
+    monkeypatch.setattr(SyntheticMultiviewDataset, "__getitem__", unknown)
+    with pytest.raises(ValueError, match=r"detect_3d\.num_classes is 3.*label 4"):
+        _eval(detector, tmp_path)
+
+
+def test_files_of_an_earlier_evaluation_are_removed(detector: Path, tmp_path: Path) -> None:
+    for folder in ("bev", "pca"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "003-old.png").touch()
+    (tmp_path / "results_other.json").touch()
+    (tmp_path / "bev" / "notes.png").touch()  # not written by an evaluation
+    _eval(detector, tmp_path, "bev_samples=1")
+    found = {str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")}
+    assert found == {
+        *("bev", "bev/000-detect_3d.png", "bev/notes.png"),
+        *("eval.json", "results_detect_3d.json"),
+    }
+
+
+def test_the_chosen_weights_are_evaluated(tmp_path: Path) -> None:
+    small = ["data.num_train=8", "trainer.max_epochs=1", "ema_decay=0.99", "optim.lr=1e-2"]
+    train(compose([*TINY, *BEVFORMER, *small]), tmp_path)
+    found = {}
+    for weights in ("ema", "raw", "auto"):
+        out = tmp_path / weights
+        _eval(tmp_path / "checkpoints/last.ckpt", out, f"weights={weights}", "bev_samples=0")
+        found[weights] = json.loads((out / "results_detect_3d.json").read_text())["results"]
+    assert found["ema"] != found["raw"]
+    assert found["auto"] == found["ema"]
+
+
+def test_classes_stay_with_their_scores() -> None:
+    found = {
+        "boxes": torch.arange(27.0).view(3, 9),
+        "labels": torch.tensor([0, 1, 2]),
+        "scores": torch.tensor([0.5, 0.9, 0.1]),
+    }
+    entries = to_nuscenes(found, {"sample_token": "a", "global_from_ego": torch.eye(4).tolist()})
+    got = [(e["detection_name"], e["translation"][0]) for e in entries]
+    assert got == [(DETECTION_CLASSES[i], 9.0 * i) for i in (1, 0, 2)]
+
+
 def test_scores_on_training_data_are_called_too_good(
     detector: Path,
     tmp_path: Path,

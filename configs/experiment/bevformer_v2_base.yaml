@@ -1,0 +1,16 @@
+# @package _global_
+# bevformer_v2 at 1600x640 with a 200x200 BEV and 900 queries, for the full dataset on cloud GPUs:
+#   data.version=v1.0-trainval
+defaults:
+  - bevformer_v2
+  - override /model: bevformer_v2_base
+
+run_name: bevformer_v2_base
+data:
+  image_size: [640, 1600]  # H, W
+tasks:
+  detect_3d:
+    head:
+      num_queries: 900
+optim:
+  warmup_steps: 500

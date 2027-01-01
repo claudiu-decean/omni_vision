@@ -236,7 +236,7 @@ class OmniLightningModule(pl.LightningModule):
         """
         self._check_same_modules(checkpoint["state_dict"])
         theirs, ours = (
-            (c.get("model", {}).get("temporal") or {}).get("history") or []
+            sorted((c.get("model", {}).get("temporal") or {}).get("history") or [])
             for c in (checkpoint.get("hyper_parameters", {}), self.cfg)
         )
         if theirs != ours:  # the same shapes, but another time between the frames

@@ -25,6 +25,7 @@ from omni_vision.core.errors import ConfigError
 from omni_vision.data.datamodule import OmniDataModule
 from omni_vision.eval.detection import detection_tasks, evaluate_detector
 from omni_vision.eval.evaluate import evaluate
+from omni_vision.eval.files import IMAGE_FOLDERS
 from omni_vision.eval.zero_shot import ZeroShot
 from omni_vision.teachers.base import TextTeacher
 from omni_vision.training.checkpoint import LoadedStudent, check_cameras, load_student
@@ -56,7 +57,8 @@ def _evaluate_detector(
 ) -> dict[str, Any]:
     trained, used = student.cfg["data"], {**student.cfg["data"], **plain["data"]}
     check_cameras(student.model, ["bev_encoder"], used, trained)
-    if student.model.temporal is not None and used.get("history") != trained.get("history"):
+    now, then = (sorted(d.get("history") or []) for d in (used, trained))
+    if student.model.temporal is not None and now != then:
         raise ConfigError(
             f"data.history is {used.get('history')}, but the detector was trained with "
             f"{trained.get('history')}; use the same"
@@ -126,7 +128,7 @@ def run_eval(cfg: DictConfig) -> dict[str, Any]:
         logger.log_metrics(scores)
         if isinstance(logger, MLFlowLogger):
             logger.experiment.log_artifact(logger.run_id, str(path))
-            for images in ("pca", "bev"):
+            for images in IMAGE_FOLDERS:
                 if (out_dir / images).is_dir():
                     logger.experiment.log_artifacts(logger.run_id, str(out_dir / images), images)
         logger.finalize("success")

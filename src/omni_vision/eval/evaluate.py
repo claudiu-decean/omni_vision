@@ -13,6 +13,7 @@ from torch import nn
 
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import IMAGE, META, Batch
+from omni_vision.eval.files import remove_old_files
 from omni_vision.eval.zero_shot import Prediction, ZeroShot, summarize
 from omni_vision.models.omni import OmniModel
 from omni_vision.tasks.base import Task
@@ -43,6 +44,7 @@ def evaluate(
         raise ConfigError(
             "cli.eval compares a model with its teachers, but no task with a teacher exists"
         )
+    remove_old_files(out_dir)
     sums: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     pairs: Pairs = {name: ([], []) for name in zero_shot or {}}
     metas: list[dict[str, str]] = []

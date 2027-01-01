@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import torch
 from torch import Tensor, nn
+from torch.utils.checkpoint import checkpoint
 
 from omni_vision.core.contracts import check_positive
 from omni_vision.core.errors import ConfigError
@@ -117,6 +118,9 @@ class BevFormerEncoder(BevEncoder):
 
     ``camera_embedding`` adds a learned vector to the features of each camera. The model then needs
     ``num_cameras`` cameras, always in the order of training. Without it, any cameras will do.
+
+    ``recompute_layers`` runs each layer again in the backward pass instead of keeping its
+    activations. The result is the same; training needs less memory and more time.
     """
 
     points: Tensor
@@ -136,6 +140,7 @@ class BevFormerEncoder(BevEncoder):
         dropout: float = 0.1,
         camera_embedding: bool = True,
         num_cameras: int = 6,
+        recompute_layers: bool = False,
     ) -> None:
         super().__init__(out_channels, bev_size, pc_range)
         check_positive(
@@ -146,13 +151,13 @@ class BevFormerEncoder(BevEncoder):
             num_heads=num_heads,
             num_points=num_points,
         )
-        if not isinstance(camera_embedding, bool):  # the text "false" would turn it on
-            raise ConfigError(
-                "model.bev_encoder.camera_embedding must be true or false, "
-                f"got {camera_embedding!r}"
-            )
+        switches = {"camera_embedding": camera_embedding, "recompute_layers": recompute_layers}
+        for key, value in switches.items():
+            if not isinstance(value, bool):  # the text "false" would turn it on
+                raise ConfigError(f"model.bev_encoder.{key} must be true or false, got {value!r}")
         if out_channels % 2:
             raise ConfigError(f"model.bev_encoder.out_channels must be even, got {out_channels}")
+        self.recompute_layers = recompute_layers
         rows, columns = self.bev_size
         self.level_strides = tuple(level_strides)
         same = in_channels == out_channels
@@ -202,5 +207,9 @@ class BevFormerEncoder(BevEncoder):
         ).flatten(0, 1)
         bev = self.queries.expand(b, -1, -1)
         for layer in self.layers:
-            bev = layer(bev, position, self.grid, maps, self.level_strides, cells)
+            inputs = (bev, position, self.grid, maps, self.level_strides, cells)
+            if self.recompute_layers:
+                bev = checkpoint(layer, *inputs, use_reentrant=False)
+            else:
+                bev = layer(*inputs)
         return bev.transpose(1, 2).reshape(b, self.out_channels, rows, columns)
