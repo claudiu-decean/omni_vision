@@ -17,6 +17,9 @@ class BevEncoder(nn.Module):
     ``pc_range`` is ``(x0, y0, z0, x1, y1, z1)`` in meters.
     """
 
+    # True: no size in forward depends on the data, which CoreML needs. Export turns it on.
+    static_shapes: bool = False
+
     def __init__(
         self, out_channels: int, bev_size: Sequence[int], pc_range: Sequence[float]
     ) -> None:

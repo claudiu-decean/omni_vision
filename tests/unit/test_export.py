@@ -130,7 +130,8 @@ def test_onnx_parity_is_checked_on_every_example(tmp_path: Path) -> None:
     examples = [{"x": torch.zeros(1, 2)}, {"x": torch.ones(1, 2)}]
     with pytest.raises(ExportParityError):
         export_onnx(_Lying(0.5), examples, tmp_path / "a.onnx")  # type: ignore[arg-type]
-    worst = export_onnx(_Lying(5e-4), examples, tmp_path / "b.onnx")  # type: ignore[arg-type]
+    wrong_first = examples[::-1]  # so that keeping the last error is not enough
+    worst = export_onnx(_Lying(5e-4), wrong_first, tmp_path / "b.onnx")  # type: ignore[arg-type]
     assert worst["t.out"].absolute == pytest.approx(5e-4, rel=0.01)  # of all examples
     one = [{"x": torch.ones(1, 1)}]  # its only column is the angle
     export_onnx(_Lying(2 * math.pi), one, tmp_path / "c.onnx")  # type: ignore[arg-type]

@@ -1,8 +1,7 @@
 """Export: ``python -m omni_vision.cli.export ckpt=<path> [format=onnx|coreml]``.
 
-Only the student, neck and heads are exported, for a distilled student or a detector (ONNX only for
-now). The result is run and compared with PyTorch;
-a mismatch is an error.
+Only the student, neck and heads are exported, for a distilled student or a detector. The result is
+run and compared with PyTorch; a mismatch is an error.
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from omegaconf import DictConfig
 
 from omni_vision.config import CONFIG_DIR
 from omni_vision.core.errors import ConfigError
-from omni_vision.core.types import IMAGE
 from omni_vision.export.coreml import export_coreml
 from omni_vision.export.onnx import export_onnx
 from omni_vision.export.wrapper import ExportWrapper, Parity, example_inputs
@@ -36,14 +34,17 @@ class ExportResult:
 
 def export(cfg: DictConfig) -> ExportResult:
     for key, allowed in CHOICES.items():
-        if cfg[key] not in allowed:
+        unset = key == "precision" and cfg[key] is None
+        if not unset and cfg[key] not in allowed:
             raise ConfigError(f"{key} '{cfg[key]}' is not supported. Use one of: {allowed}")
     if cfg.format == "coreml" and sys.platform != "darwin":
         raise RuntimeError("CoreML export needs macOS; use format=onnx on this machine")
 
     student = load_student(cfg.ckpt)
-    if student.model.bev_encoder is not None and cfg.format == "coreml":
-        raise ConfigError("CoreML export of a detector is not supported yet; use format=onnx")
+    detector = student.model.bev_encoder is not None
+    if detector and cfg.format == "coreml" and cfg.precision == "fp16":
+        # Half precision moved boxes by up to 9 cm, and CoreML could not always load the model.
+        raise ConfigError("a detector exports to CoreML in fp32 only; remove precision=fp16")
     wrapper = ExportWrapper(student.model).eval()
     examples = [example_inputs(student, seed) for seed in (0, 1, 2)]
     out_dir = Path(cfg.out_dir)
@@ -53,7 +54,8 @@ def export(cfg: DictConfig) -> ExportResult:
         parity = export_onnx(wrapper, examples, path)
     else:
         path = out_dir / f"{cfg.name}.mlpackage"
-        parity = export_coreml(wrapper, examples[0][IMAGE], path, fp16=cfg.precision == "fp16")
+        fp16 = not detector and cfg.precision != "fp32"
+        parity = export_coreml(wrapper, examples, path, fp16=fp16)
     log.info("wrote %s", path)
     log.info("inputs %s", {name: list(examples[0][name].shape) for name in wrapper.input_names})
     for name, p in parity.items():

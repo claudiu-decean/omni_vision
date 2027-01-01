@@ -5,6 +5,7 @@ A new component must be added to ``CASES``: ``test_every_component_has_a_case`` 
 
 import itertools
 import math
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,8 @@ from omni_vision.core.contracts import (
 )
 from omni_vision.core.geometry import focal_length, project, rigid_transform
 from omni_vision.core.types import ViewGeometry
+from omni_vision.export.coreml import UNITS, convert, load, predict
+from omni_vision.export.wrapper import check_parity
 
 BEV: dict[str, Any] = {
     "out_channels": 12,
@@ -282,7 +285,9 @@ def _neck_case(name: str) -> tuple[nn.Module, list[tuple[Tensor, ...]]]:
 
     def call(neck: Any, *pyramid: Tensor) -> tuple[Tensor, ...]:
         f = neck(list(pyramid))
-        return (f.dense, f.summary, *(f.levels or []))
+        # `dense` can be one of the levels, and CoreML names a tensor only once.
+        others = (level for level in f.levels or [] if level is not f.dense)
+        return (f.dense, f.summary, *others)
 
     pyramid = [torch.rand(2, c, 64 // s, 96 // s) for c, s in zip(channels, PYRAMID, strict=True)]
     return _Call(_build("neck", name, in_channels=channels), call), [tuple(pyramid)]
@@ -354,3 +359,29 @@ def test_component_exports_to_onnx(group: str, name: str, tmp_path: Path) -> Non
         inputs = {n: x.numpy() for n, x in zip(names, example, strict=True)}
         got = [torch.from_numpy(x) for x in session.run(None, inputs)]
         torch.testing.assert_close(got, list(want), atol=1e-4, rtol=1e-4)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="CoreML needs macOS")
+@pytest.mark.filterwarnings("ignore")  # coremltools emits its own deprecation warnings
+@pytest.mark.parametrize(("group", "name"), [(g, n) for g in EXPORTS for n in CASES[g]])
+def test_component_exports_to_coreml(group: str, name: str, tmp_path: Path) -> None:  # TC16
+    """On the CPU alone and on all units: each has faults that the other does not show."""
+    torch.manual_seed(0)
+    module, examples = EXPORTS[group](name)
+    module.eval()
+    with torch.no_grad():
+        for parameter in module.parameters():
+            parameter.add_(0.01 * torch.randn_like(parameter))
+        if group == "bev_encoder":
+            module.get_submodule("component").static_shapes = True  # type: ignore[assignment]
+        expected = [module(*example) for example in examples]
+    inputs = [f"x{i}" for i in range(len(examples[0]))]
+    outputs = [f"y{i}" for i in range(len(expected[0]))]
+    path = tmp_path / "component.mlpackage"
+    convert(module, examples[0], inputs, outputs, path, fp16=False)
+    for units in UNITS:
+        model = load(path, units)
+        for example, want in zip(examples, expected, strict=True):
+            got = predict(model, dict(zip(inputs, example, strict=True)), outputs)
+            wanted = {n: w.numpy() for n, w in zip(outputs, want, strict=True)}
+            check_parity(wanted, got, absolute=1e-3)

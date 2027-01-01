@@ -101,7 +101,8 @@ def example_inputs(student: LoadedStudent, seed: int) -> dict[str, Tensor]:
         EGO2IMG: ego2img.expand(t, n, 4, 4).clone(),
     }
     if student.model.temporal is not None:
-        motion = rigid_transform([math.cos(0.05), 0, 0, math.sin(0.05)], [-2.0 - seed, 0.2, 0])
+        angle = 0.05 * (1 + seed) / 2  # half the turn
+        motion = rigid_transform([math.cos(angle), 0, 0, math.sin(angle)], [-2.0 - seed, 0.2, 0])
         inputs[EGO_MOTION] = motion.float().expand(t - 1, 4, 4).clone()
         inputs[HISTORY_VALID] = torch.full((t - 1,), seed != 1)
     return inputs
@@ -147,3 +148,10 @@ def check_parity(
             f"exported model differs from PyTorch (limit: {limits}): {'; '.join(failed)}"
         )
     return result
+
+
+def keep_worst(worst: dict[str, Parity], parity: Mapping[str, Parity]) -> None:
+    """Keep in ``worst`` the largest error of each output."""
+    for name, p in parity.items():
+        if name not in worst or p.absolute > worst[name].absolute:
+            worst[name] = p

@@ -2,7 +2,7 @@
 # Quote paths that contain '=':  "ckpt='epoch=1-step=2.ckpt'"
 ckpt: ???
 format: onnx     # onnx | coreml (macOS only)
-precision: fp16  # CoreML only: fp16 | fp32
+precision: null  # CoreML only: fp16 | fp32; null: fp16 for a student, fp32 for a detector
 name: omni_vision
 out_dir: outputs/export
 
