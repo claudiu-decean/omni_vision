@@ -10,7 +10,7 @@
       ]
     },
     "stack-python-pytorch": {
-      "source_hash": "sha256:1582f2e8abccd09f7362a3dcb6f68bd4da0d8c47c4cb9b82dc87e25c353c8d7c",
+      "source_hash": "sha256:301c0c462481c4e2b74f3bbb2e3ceef3f7ca18a5f300da05588e38a2269a618b",
       "evidence": [
         "pyproject.toml"
       ]
