@@ -44,9 +44,16 @@ class NuScenesDetection(Metric):
 
     detections: ``boxes [N, 9]``, ``scores [N]``, ``labels [N]``; targets: ``boxes``, ``labels``.
 
-    Differences from the benchmark: there are no attributes, such as "parked", in the data, so
-    ``mAAE`` is always 1 and NDS at most 0.9. The benchmark also ignores bicycles and motorcycles
-    in bicycle racks, which the data does not have either.
+    Differences from the benchmark:
+
+    - There are no attributes, such as "parked", in the data, so ``mAAE`` is always 1 and NDS at
+      most 0.9.
+    - The benchmark ignores bicycles and motorcycles in bicycle racks, which the data does not mark.
+    - It measures in the world frame, which differs slightly where the car is tilted, and refuses
+      more than 500 detections per sample.
+
+    With several processes, each one needs at least one ``update``, and samples that a distributed
+    sampler repeats count twice.
     """
 
     full_state_update = False
@@ -58,7 +65,7 @@ class NuScenesDetection(Metric):
         super().__init__()
         self.add_state("detections", default=[], dist_reduce_fx="cat")
         self.add_state("targets", default=[], dist_reduce_fx="cat")
-        self.samples = 0
+        self.samples = 0  # never set back: calling the metric resets it before each batch
 
     def update(
         self, detections: Sequence[Mapping[str, Tensor]], targets: Sequence[Mapping[str, Tensor]]
@@ -70,14 +77,12 @@ class NuScenesDetection(Metric):
             # Not used by any sample of another process.
             sample = self.samples * processes + rank
             self.samples += 1
+            if not found["scores"].isfinite().all():
+                raise ValueError("the scores of the detections are not finite")
             boxes = found["boxes"].detach()
             columns = [found["labels"], found["scores"].detach()]
             self.detections.append(_rows(sample, columns, boxes))
             self.targets.append(_rows(sample, [truth["labels"]], truth["boxes"]))
-
-    def reset(self) -> None:
-        super().reset()
-        self.samples = 0
 
     def compute(self) -> dict[str, Tensor]:
         found, truth = _array(self.detections, 3), _array(self.targets, 2)
@@ -88,7 +93,8 @@ class NuScenesDetection(Metric):
             theirs = _of_class(truth, label, CLASS_RANGE[name])
             # Of equal scores, the later one comes first, as in the devkit.
             ours = ours[np.argsort(ours[:, 2], kind="stable")[::-1]]
-            curves = {limit: _match(ours, theirs, limit) for limit in THRESHOLDS}
+            distances = _distances(ours, theirs)
+            curves = {limit: _match(len(ours), distances, limit) for limit in THRESHOLDS}
             precisions[name] = float(
                 np.mean([_average_precision(m, len(theirs)) for m in curves.values()])
             )
@@ -106,6 +112,7 @@ class NuScenesDetection(Metric):
 
 
 def _rows(sample: int, columns: Sequence[Tensor], boxes: Tensor) -> Tensor:
+    boxes = boxes.to(torch.promote_types(boxes.dtype, torch.float32))  # half would round the sample
     first = torch.full((len(boxes), 1), sample, dtype=boxes.dtype, device=boxes.device)
     return torch.cat([first, *(c.to(boxes)[:, None] for c in columns), boxes], dim=1)
 
@@ -124,21 +131,32 @@ def _of_class(rows: Array, label: int, limit: float) -> Array:
     return kept
 
 
-def _match(found: Array, truth: Array, limit: float) -> Array:
+def _distances(found: Array, truth: Array) -> list[tuple[Array, Array, Array]]:
+    """For each sample: the rows of its detections and of its boxes, and their distances."""
+    at = np.argsort(found[:, 0], kind="stable")  # keeps the order of the scores
+    samples = found[at, 0]
+    out = []
+    for sample in np.unique(truth[:, 0]):
+        ours = at[np.searchsorted(samples, sample) : np.searchsorted(samples, sample, "right")]
+        theirs = np.flatnonzero(truth[:, 0] == sample)
+        offsets = found[ours, None, -BOX_DIM : 2 - BOX_DIM] - truth[theirs, -BOX_DIM : 2 - BOX_DIM]
+        out.append((ours, theirs, np.linalg.norm(offsets, axis=-1)))
+    return out
+
+
+def _match(detections: int, distances: list[tuple[Array, Array, Array]], limit: float) -> Array:
     """For each detection, from the best score on, the index of its labeled box or -1.
 
     It takes the closest box of its sample that is still free, if that is closer than ``limit``.
     """
-    match = np.full(len(found), -1)
-    for sample in np.unique(truth[:, 0]):
-        ours, theirs = np.flatnonzero(found[:, 0] == sample), np.flatnonzero(truth[:, 0] == sample)
-        offsets = found[ours, None, -BOX_DIM : 2 - BOX_DIM] - truth[theirs, -BOX_DIM : 2 - BOX_DIM]
-        distance = np.linalg.norm(offsets, axis=-1)
-        for i in range(len(ours)):
-            j = int(distance[i].argmin())
-            if distance[i, j] < limit:
+    match = np.full(detections, -1)
+    for ours, theirs, distance in distances:
+        free = distance.copy()
+        for i in np.flatnonzero(distance.min(axis=1) < limit):
+            j = int(free[i].argmin())
+            if free[i, j] < limit:
                 match[ours[i]] = theirs[j]
-                distance[:, j] = np.inf
+                free[:, j] = np.inf
     return match
 
 

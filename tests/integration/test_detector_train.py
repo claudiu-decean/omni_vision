@@ -1,7 +1,9 @@
 """Train the detector of ``experiment=bevformer_v2``, made tiny, on synthetic cameras."""
 
+import json
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -10,8 +12,13 @@ import pytest
 import torch
 
 from omni_vision.cli.train import train
+from omni_vision.components import build
 from omni_vision.config import compose, validate
+from omni_vision.core.boxes import DETECTION_CLASSES
+from omni_vision.core.errors import ConfigError
+from omni_vision.metrics.nuscenes import NuScenesDetection
 from omni_vision.models.omni import build_model
+from tests.unit.test_nuscenes_metric import REFERENCE, from_reference
 
 pytestmark = pytest.mark.integration
 
@@ -34,6 +41,7 @@ TINY = [
     "data.num_train=8",
     "data.num_val=4",
     "trainer=cpu",
+    "trainer.accumulate_grad_batches=1",
     "trainer.log_every_n_steps=1",
     "+trainer.enable_progress_bar=false",
     "+trainer.enable_model_summary=false",
@@ -89,8 +97,70 @@ def test_swapping_bev_encoder_in_config_trains(
     )
     assert module.cfg["model"]["bev_encoder"]["name"] == encoder.removesuffix("_small")
     assert trainer.global_step == 2
-    assert {"val/loss", "val/detect_3d/center_distance"} <= set(trainer.callback_metrics)
+    assert {"val/loss", "val/detect_3d/NDS"} <= set(trainer.callback_metrics)
     assert (tmp_path / "checkpoints" / "best.ckpt").is_file()
+
+
+def test_validation_logs_map_nds_tp_errors(tmp_path: Path) -> None:  # TC39
+    small = ["data.num_train=2", "trainer.max_epochs=1"]
+    _, trainer, _ = _train(tmp_path, *BEVFORMER, *small)
+    logged = {k.removeprefix("val/detect_3d/") for k in trainer.callback_metrics}
+    assert {"mAP", "NDS", "mATE", "mASE", "mAOE", "mAVE", "mAAE"} <= logged
+    assert {f"AP_{name}" for name in DETECTION_CLASSES} <= logged
+
+
+def test_best_checkpoint_has_highest_nds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # TC42
+    scores = iter([0.9, 0.1, 0.5, 0.3])  # the first one belongs to the check before training
+    samples = []
+
+    def compute(self: NuScenesDetection) -> dict[str, torch.Tensor]:
+        samples.append(len(self.targets))
+        return {"NDS": torch.tensor(next(scores))}
+
+    monkeypatch.setattr(NuScenesDetection, "compute", compute)
+    small = ["data.num_train=2", "trainer.max_epochs=3"]
+    _train(tmp_path, *BEVFORMER, *small)
+    best, last = (
+        torch.load(tmp_path / f"checkpoints/{name}.ckpt", weights_only=True)["epoch"]
+        for name in ("best", "last")
+    )
+    assert (best, last) == (1, 2)
+    assert samples == [4, 4, 4, 4]  # each epoch starts over
+
+
+def test_a_monitor_that_is_never_logged_stops_before_training(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=r"trainer\.monitor.*'val/detect_3d/nds'.*NDS"):
+        _train(tmp_path, *BEVFORMER, "trainer.monitor=val/detect_3d/nds")
+    loss = ["trainer.monitor=val/loss", "trainer.monitor_mode=min", "trainer.max_epochs=1"]
+    assert _train(tmp_path, *BEVFORMER, *loss)[1].global_step == 4
+
+
+def _score(rank: int, folder: str) -> None:
+    """One of two processes that share the reference samples. One sample has no detections."""
+    torch.distributed.init_process_group(
+        "gloo",
+        init_method=f"file://{folder}/store",
+        rank=rank,
+        world_size=2,
+        timeout=timedelta(seconds=30),  # instead of waiting for each other for half an hour
+    )
+    samples = json.loads(REFERENCE.read_text())["samples"]
+    metric: Any = build("metric", {"name": "nuscenes_detection"})
+    for part in [samples[:15], samples[15:]][rank]:  # not the same number of batches
+        metric.update(*([x] for x in from_reference(part)))
+    values = {k: float(v) for k, v in metric.compute().items()}
+    Path(folder, f"{rank}.json").write_text(json.dumps(values))
+    torch.distributed.destroy_process_group()
+
+
+def test_two_processes_give_the_scores_of_all_samples(tmp_path: Path) -> None:
+    start: Any = torch.multiprocessing
+    start.spawn(_score, args=(str(tmp_path),), nprocs=2)
+    expected = json.loads(REFERENCE.read_text())["expected"]
+    for rank in range(2):
+        assert json.loads((tmp_path / f"{rank}.json").read_text()) == pytest.approx(expected)
 
 
 def test_the_detector_trains_on_several_processes(tmp_path: Path) -> None:
@@ -98,7 +168,7 @@ def test_the_detector_trains_on_several_processes(tmp_path: Path) -> None:
     proc = subprocess.run(  # noqa: S603 - fixed argv, our own module
         [
             *(sys.executable, "-m", "omni_vision.cli.train", *TINY, *BEVFORMER),
-            *("trainer.devices=2", "trainer.strategy=ddp", "+trainer.max_steps=3"),
+            *("trainer.devices=2", "trainer.strategy=ddp", "trainer.max_epochs=1"),
             f"hydra.run.dir='{tmp_path}'",
         ],
         capture_output=True,
@@ -108,8 +178,9 @@ def test_the_detector_trains_on_several_processes(tmp_path: Path) -> None:
         cwd=tmp_path,
     )
     assert proc.returncode == 0, proc.stderr[-3000:]
+    assert "sync_dist" not in proc.stderr  # Lightning's warning about values of one process
     ckpt = torch.load(tmp_path / "checkpoints/last.ckpt", map_location="cpu", weights_only=True)
-    assert ckpt["global_step"] == 3
+    assert ckpt["global_step"] == 2  # 8 samples, 2 processes with 2 each
 
 
 def test_the_experiment_is_a_detector_for_six_cameras() -> None:
@@ -132,6 +203,8 @@ def test_the_detector_settings_belong_together() -> None:
     assert encoder.bev_size == ipm.bev_size == [50, 50]
     # Boxes are in the ego frame, whose origin is on the ground.
     assert encoder.pc_range == ipm.pc_range == [-51.2, -51.2, -3.0, 51.2, 51.2, 5.0]
+    # The learning rates are for 8 samples per step.
+    assert cfg.trainer.accumulate_grad_batches * cfg.data.batch_size == 8
     for weight in ("class_weight", "box_weight"):
         assert task.matcher[weight] == task[weight]
     distilled = compose(["experiment=poc_distill"]).model.encoders.image

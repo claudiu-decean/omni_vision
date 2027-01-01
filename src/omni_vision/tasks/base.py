@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from torch import Tensor, nn
+from torchmetrics import Metric
 
 from omni_vision.core.contracts import check_weights
 from omni_vision.core.errors import ConfigError
@@ -19,6 +20,9 @@ class Task(nn.Module):
     # True: built with in_channels, bev_size and pc_range of the BEV map instead of dense_channels
     # and summary_channels of the neck.
     reads_bev: bool = False
+    # Filled by update_epoch_metric() for each validation batch; its values are logged as
+    # val/<task>/<name> once the epoch has ended, over all processes.
+    epoch_metric: Metric | None
 
     def __init__(self, task_name: str, requires: Sequence[str], weight: float = 1.0) -> None:
         super().__init__()
@@ -28,6 +32,7 @@ class Task(nn.Module):
         self.name = task_name
         self.requires: tuple[str, ...] = tuple(requires)
         self.weight = float(weight)
+        self.epoch_metric = None  # a default of the class would hide the module set later
 
     def forward(self, f: Features) -> TaskOutput:
         raise NotImplementedError
@@ -44,4 +49,9 @@ class Task(nn.Module):
         raise NotImplementedError
 
     def metrics(self, out: TaskOutput, target: Any) -> dict[str, Tensor]:
+        """Validation metrics that are averaged over the batches. Every batch must give the same
+        names, because several processes wait for each other at each one."""
         raise NotImplementedError
+
+    def update_epoch_metric(self, out: TaskOutput, batch: Batch) -> None:
+        """Add a validation batch to :attr:`epoch_metric`."""

@@ -10,6 +10,7 @@ import lightning as pl
 import torch
 from torch import Tensor, nn
 from torch.optim.lr_scheduler import LambdaLR
+from torchmetrics import Metric
 
 from omni_vision.components import build, build_teachers
 from omni_vision.config import active_teachers
@@ -74,6 +75,7 @@ class OmniLightningModule(pl.LightningModule):
         # Teacher weights are not checkpointed (see on_save_checkpoint), so loading is lenient.
         self.strict_loading = False
         self._t_last: float | None = None
+        self._validated: set[str] = set()  # names of the validation values so far
         # The data of earlier runs that this one starts from.
         self.data_history: list[dict[str, Any]] = []
 
@@ -92,6 +94,8 @@ class OmniLightningModule(pl.LightningModule):
             per_task[name] = parts["loss"]
             logs.update({f"{stage}/{name}/{k}": v.detach() for k, v in parts.items()})
             if with_metrics:
+                if getattr(task, "epoch_metric", None) is not None:
+                    task.update_epoch_metric(out[name], batch)
                 metrics = task.metrics(out[name], target)
                 logs.update({f"{stage}/{name}/{k}": v for k, v in metrics.items()})
         total: Tensor = self.weighting(per_task)
@@ -123,7 +127,28 @@ class OmniLightningModule(pl.LightningModule):
 
     def validation_step(self, batch: Batch, batch_idx: int) -> None:
         _, logs = self.compute_losses(batch, "val", with_metrics=True)
-        self.log_dict(logs, batch_size=int(batch[IMAGE].shape[0]))
+        self._validated.update(logs)
+        self.log_dict(logs, batch_size=int(batch[IMAGE].shape[0]), sync_dist=True)
+
+    def on_validation_epoch_end(self) -> None:
+        for name, module in self.model.tasks.items():
+            metric: Metric | None = getattr(module, "epoch_metric", None)
+            if metric is None:
+                continue
+            values = {f"val/{name}/{k}": v for k, v in metric.compute().items()}
+            metric.reset()
+            self._validated.update(values)
+            # They are the same in every process; without sync_dist, Lightning warns about each.
+            self.log_dict(values, sync_dist=True)
+
+    def on_train_start(self) -> None:
+        """Lightning would notice a monitor that is never logged only after the first epoch."""
+        monitor = self.cfg["trainer"].get("monitor") or ""
+        if self._validated and monitor.startswith("val/") and monitor not in self._validated:
+            raise ConfigError(
+                f"trainer.monitor is '{monitor}', which is never logged. Available: "
+                f"{', '.join(sorted(self._validated))}"
+            )
 
     def param_groups(self) -> list[dict[str, Any]]:
         """Backbone at ``optim.backbone_lr``; neck, heads and loss weighting at ``optim.lr``.

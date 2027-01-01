@@ -9,7 +9,7 @@ import torch
 from torch import Tensor
 from torchvision.ops import sigmoid_focal_loss
 
-from omni_vision.core.boxes import encode_boxes
+from omni_vision.core.boxes import decode_boxes, encode_boxes
 from omni_vision.core.contracts import check_positive, check_weights
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.registry import build, register
@@ -46,6 +46,7 @@ class Detect3DTask(Task):
     ``loss`` is the sum over the layers of ``class_weight`` times the focal loss plus
     ``box_weight`` times the L1 loss of the encoded boxes. ``cls`` and ``box`` are those of the
     last layer, and ``aux`` is the weighted loss of the others. An unknown velocity is not trained.
+    ``metric`` scores the detections of the last layer over a validation epoch.
     """
 
     reads_bev = True
@@ -65,10 +66,13 @@ class Detect3DTask(Task):
         class_weight: float = 2.0,
         box_weight: float = 0.25,
         velocity_weight: float = 0.2,
+        metric: Mapping[str, Any] | None = None,
+        max_detections: int = 300,
     ) -> None:
         super().__init__(task_name, requires, weight)
         path = f"tasks.{task_name}"
-        check_positive(path, num_classes=num_classes)
+        check_positive(path, num_classes=num_classes, max_detections=max_detections)
+        self.max_detections = max_detections
         check_weights(
             path, class_weight=class_weight, box_weight=box_weight, velocity_weight=velocity_weight
         )
@@ -85,6 +89,7 @@ class Detect3DTask(Task):
             num_classes=num_classes,
         )
         self.matcher = build("matcher", matcher, path=f"{path}.matcher")
+        self.epoch_metric = build("metric", metric, path=f"{path}.metric") if metric else None
 
     def forward(self, f: Features) -> TaskOutput:
         out: TaskOutput = self.head(f.bev)
@@ -143,18 +148,26 @@ class Detect3DTask(Task):
         aux = torch.stack(total).sum() - total[-1]
         return {"loss": aux + total[-1], "cls": cls, "box": box, "aux": aux}
 
-    @torch.no_grad()
     def metrics(self, out: TaskOutput, target: Target) -> dict[str, Tensor]:
-        """Mean distance on the ground between labeled boxes and their queries, in meters.
+        """None per batch: average precision needs the detections of all samples."""
+        return {}
 
-        It is missing for a batch without boxes, so do not log it with ``sync_dist``: a process
-        that has none would leave the others waiting.
+    def detections(self, out: TaskOutput) -> list[dict[str, Tensor]]:
+        """The best ``max_detections`` pairs of a query and a class of each sample."""
+        scores = out["logits"][-1].float().sigmoid()
+        boxes = decode_boxes(out["boxes"][-1].float())
+        found = []
+        for score, box in zip(scores, boxes, strict=True):
+            best, index = score.flatten().topk(min(self.max_detections, score.numel()))
+            query = index // self.num_classes
+            found.append({"scores": best, "labels": index % self.num_classes, "boxes": box[query]})
+        return found
 
-        It says nothing about false detections; the nuScenes metrics do.
-        """
-        offsets = [
-            out["boxes"][-1, i, queries, :2].float() - target["boxes"][i][objects, :2]
-            for i, (queries, objects) in enumerate(self._match(out, target, -1))
-        ]
-        distance = torch.cat(offsets).norm(dim=-1)
-        return {"center_distance": distance.mean()} if len(distance) else {}
+    @torch.no_grad()
+    def update_epoch_metric(self, out: TaskOutput, batch: Batch) -> None:
+        if self.epoch_metric is not None:
+            truth = [
+                {"boxes": boxes, "labels": labels}
+                for boxes, labels in zip(batch[BOXES_3D], batch[LABELS_3D], strict=True)
+            ]
+            self.epoch_metric.update(self.detections(out), truth)

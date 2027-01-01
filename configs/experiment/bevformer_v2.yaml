@@ -16,10 +16,14 @@ run_name: bevformer_v2
 pca_images: 0  # nothing is distilled
 data:
   history: []  # the model does not use earlier frames yet
-optim:  # as in BEVFormer, which has 8 samples per step; here it is data.batch_size, not trainer's
+optim:  # the learning rates are those of BEVFormer, for 8 samples per step
   lr: 2.0e-4
   backbone_lr: 2.0e-5
   weight_decay: 0.01
+  warmup_steps: 60  # of about 970 on nuScenes-mini; use 500 for the full dataset
 trainer:
   max_epochs: 24
+  accumulate_grad_batches: 8  # times data.batch_size (1) is the samples per step
   gradient_clip_val: 35.0
+  monitor: val/detect_3d/NDS  # best.ckpt has the highest nuScenes detection score
+  monitor_mode: max

@@ -178,8 +178,10 @@ def test_seen_validation_scenes_are_reported(caplog: pytest.LogCaptureFixture) -
     warn_about_leaks([_nuscenes("last"), _nuscenes("official")], _nuscenes("official"))
     assert "scene-0103, scene-0916" in caplog.text  # seen by the first of two runs
     caplog.clear()
-    warn_about_leaks([_nuscenes("last", name="renamed")], _nuscenes("official"))
-    assert "'renamed'" in caplog.text  # unknown, which must not stop the training
+    # An unknown dataset must neither stop the training nor hide the other runs.
+    warn_about_leaks([_nuscenes("last", "renamed"), _nuscenes("last")], _nuscenes("official"))
+    assert "'renamed'" in caplog.text
+    assert "scene-0103" in caplog.text
 
 
 def test_a_start_from_weights_checks_the_data_they_saw(

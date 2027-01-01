@@ -125,8 +125,21 @@ def _try_detectors(cfg: Mapping[str, Any], model: OmniModel) -> None:
             )
     batch = collate([dataset[0]])
     out = model.eval()(batch, tasks=list(tasks))
+    monitor = str(cfg["trainer"].get("monitor"))
     for name, task in tasks.items():
-        task.loss(out[name], task.targets(batch, {}))
+        target = task.targets(batch, {})
+        logged = {*task.loss(out[name], target), *task.metrics(out[name], target)}
+        if task.epoch_metric is not None:
+            task.update_epoch_metric(out[name], batch)
+            logged |= set(task.epoch_metric.compute())
+        if (
+            monitor.startswith(f"val/{name}/")
+            and monitor.removeprefix(f"val/{name}/") not in logged
+        ):
+            raise ConfigError(
+                f"trainer.monitor is '{monitor}', which is never logged. Available for this task: "
+                f"{', '.join(sorted(logged))}"
+            )
     model.train()
 
 

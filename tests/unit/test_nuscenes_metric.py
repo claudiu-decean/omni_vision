@@ -34,6 +34,11 @@ def _sample(
     return detections, {"labels": labels, "boxes": _boxes([b for _, b in truth], dtype)}
 
 
+def from_reference(s: dict[str, Any], dtype: Any = torch.float64) -> tuple[Any, Any]:
+    truth = list(zip(s["labels"], s["boxes"], strict=True))
+    return _sample(truth, list(zip(s["classes"], s["scores"], s["found"], strict=True)), dtype)
+
+
 def _metric(*samples: tuple[dict[str, Any], dict[str, Any]], batch: int = 1) -> dict[str, float]:
     metric = build("metric", {"name": "nuscenes_detection"})
     for i in range(0, len(samples), batch):
@@ -45,14 +50,7 @@ def _metric(*samples: tuple[dict[str, Any], dict[str, Any]], batch: int = 1) -> 
 @pytest.mark.parametrize(("dtype", "tolerance"), [(torch.float64, 1e-6), (torch.float32, 1e-5)])
 def test_metrics_match_devkit_reference(dtype: torch.dtype, tolerance: float) -> None:  # TC40
     reference = json.loads(REFERENCE.read_text())
-    samples = [
-        _sample(
-            list(zip(s["labels"], s["boxes"], strict=True)),
-            list(zip(s["classes"], s["scores"], s["found"], strict=True)),
-            dtype,
-        )
-        for s in reference["samples"]
-    ]
+    samples = [from_reference(s, dtype) for s in reference["samples"]]
     values = _metric(*samples, batch=3)
     assert set(values) == set(reference["expected"])
     for key, expected in reference["expected"].items():
@@ -108,6 +106,33 @@ def test_errors_count_only_from_a_tenth_of_the_boxes_on() -> None:
     for found, error in ((2, 1.0), (3, 0.0)):
         sample = _sample(truth, [(CAR, 0.9, box) for _, box in truth[:found]])
         assert _metric(sample)["mATE"] == pytest.approx((9 + error) / 10)
+    # 11 % is the first recall that counts.
+    many = [(CAR, _box(3.0 * (i % 10), 3.0 * (i // 10))) for i in range(100)]
+    sample = _sample(many, [(CAR, 0.9, box) for _, box in many[:11]])
+    assert _metric(sample)["mATE"] == pytest.approx(0.9)
+
+
+def test_calling_the_metric_is_the_same_as_updating_it() -> None:
+    samples = [from_reference(s) for s in json.loads(REFERENCE.read_text())["samples"]]
+    metric = build("metric", {"name": "nuscenes_detection"})
+    for found, truth in samples:
+        metric([found], [truth])
+    assert {k: float(v) for k, v in metric.compute().items()} == pytest.approx(_metric(*samples))
+
+
+def test_a_score_that_is_not_a_number_is_refused() -> None:
+    with pytest.raises(ValueError, match="scores of the detections are not finite"):
+        _metric(_sample([(CAR, _box())], [(CAR, math.nan, _box())]))
+
+
+def test_samples_stay_apart_in_half_precision() -> None:
+    metric = build("metric", {"name": "nuscenes_detection"})
+    for i in range(600):  # bfloat16 cannot tell 512 from 513
+        here = [] if i % 2 else [(CAR, _box())]
+        elsewhere = [(CAR, 0.9, _box())] if i % 2 else []
+        found, truth = _sample(here, elsewhere, torch.bfloat16)
+        metric.update([found], [truth])
+    assert float(metric.compute()["AP_car"]) == 0.0
 
 
 def test_reset_starts_over() -> None:

@@ -43,10 +43,10 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC35 | AC4.5 | unit | test_warp_aligns_static_object_under_ego_motion | tests/unit/test_temporal.py | planned |
 | TC36 | AC4.5 | unit | test_history_has_no_gradient_and_single_frame_works | tests/unit/test_temporal.py | planned |
 | TC37 | AC4.6 | integration | test_detector_50_steps_loss_decreases | tests/integration/test_detector_train.py | green |
-| TC39 | AC5.1 | integration | test_validation_logs_map_nds_tp_errors | tests/integration/test_detector_train.py | planned |
+| TC39 | AC5.1 | integration | test_validation_logs_map_nds_tp_errors | tests/integration/test_detector_train.py | green |
 | TC40 | AC5.2 | unit | test_metrics_match_devkit_reference | tests/unit/test_nuscenes_metric.py | green |
 | TC41 | AC5.1 | unit | test_metric_no_predictions_no_ground_truth_and_ranges | tests/unit/test_nuscenes_metric.py | green |
-| TC42 | AC5.3 | integration | test_best_checkpoint_has_highest_nds | tests/integration/test_detector_train.py | planned |
+| TC42 | AC5.3 | integration | test_best_checkpoint_has_highest_nds | tests/integration/test_detector_train.py | green |
 | TC43 | AC5.4 | integration | test_eval_detector_writes_metrics_results_and_bev_images | tests/integration/test_eval_detector.py | planned |
 | TC44 | AC5.5 | unit | test_export_detector_is_rejected | tests/unit/test_export.py | planned |
 | TC45 | AC6.1 | integration | test_mps_detector_smoke_frozen_and_finetuned (marker mps) | tests/integration/test_mps_smoke.py | planned |

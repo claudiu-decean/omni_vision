@@ -12,6 +12,9 @@ head:
   num_heads: 8
   num_points: 4
   dropout: 0.1
+max_detections: 300  # per sample, for the metric; the benchmark allows 500
+metric:
+  name: nuscenes_detection
 matcher:
   name: hungarian_3d
   class_weight: 2.0
