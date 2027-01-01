@@ -29,3 +29,6 @@ IDs restart at TC1 for this spec.
 | TC21 | AC1.2 | integration | test_the_examples_differ_in_all_that_tracing_could_fix | tests/integration/test_export_detector.py | green |
 | TC22 | AC1.1 | unit | test_onnx_parity_is_checked_on_every_example | tests/unit/test_export.py | green |
 | TC23 | AC1.3 | unit | test_only_a_bev_task_loses_the_batch_axis | tests/unit/test_export.py | green |
+| TC24 | AC1.6 | unit | test_coreml_parity_is_checked_on_every_unit_and_example | tests/unit/test_export.py | green |
+| TC25 | AC1.6 | unit | test_coreml_parity_of_a_detector_compares_the_yaw_as_an_angle | tests/unit/test_export.py | green |
+| TC26 | AC2.1 | unit, macOS | test_only_a_boolean_and_is_mapped | tests/unit/test_export.py | green |

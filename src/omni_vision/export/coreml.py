@@ -25,14 +25,9 @@ def _register_operations() -> None:
     """Name operations that coremltools has under another name."""
     from coremltools.converters.mil import register_torch_op
     from coremltools.converters.mil.frontend.torch import ops
-    from coremltools.converters.mil.frontend.torch.torch_op_registry import _TORCH_OPS_REGISTRY
 
-    if "where.scalarother" not in _TORCH_OPS_REGISTRY:
-
-        def where_scalar(context: Any, node: Any) -> None:
-            ops.where(context, node)
-
-        register_torch_op(torch_alias=["where.scalarother"])(where_scalar)
+    # override: `where` itself is registered already, and this may run more than once
+    register_torch_op(torch_alias=["where.scalarother"], override=True)(ops.where)
 
 
 def _name(output: str) -> str:
@@ -48,14 +43,18 @@ def convert(
     *,
     fp16: bool,
 ) -> None:
-    """Trace ``module`` with ``example`` and save it as an ``.mlpackage``."""
+    """Trace ``module`` with ``example`` and save it as an ``.mlpackage``.
+
+    A boolean input becomes ``int32`` there, 0 or 1: CoreML has no boolean inputs.
+    """
     import coremltools as ct  # optional extra `export`, macOS only
 
     _register_operations()
     with torch.no_grad():
         program = torch.export.export(module, tuple(example)).run_decompositions({})
     for node in program.graph.nodes:  # the converter cannot register a name like `__and__`
-        if node.target is torch.ops.aten.__and__.Tensor:
+        # Only of booleans: on integers it is bitwise, and should fail rather than be mapped.
+        if node.target is torch.ops.aten.__and__.Tensor and node.meta["val"].dtype == torch.bool:
             node.target = torch.ops.aten.logical_and.default
     model = ct.convert(
         program,

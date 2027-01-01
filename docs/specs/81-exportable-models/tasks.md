@@ -41,6 +41,7 @@ Verify command (all tasks): `make lint typecheck test`, on a Mac, because CI doe
 - Depends on: T3, T4
 - [ ] TC14 with the real configs and a trained detector, in both formats; TC15. Record both in `status.md`.
 - [ ] Say in the export docs that the file needs the cameras in training order and training preprocessing, and how `ego2img` changes with a resize.
+- [ ] State in the export docs that `history_valid` is bool in ONNX and int32 (0 or 1) in CoreML.
 - [ ] Delete the copies of the earlier code in `tests/unit/test_bev_rewrites.py`; keep the lookup test.
 - [ ] Docs: `README.md` (export a detector), `AGENTS.md` (remove "detectors cannot be exported yet"), `docs/add-a-component.md` (the export rules).
 
