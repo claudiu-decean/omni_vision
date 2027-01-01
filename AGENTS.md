@@ -36,7 +36,7 @@ CI runs the same targets (`.github/workflows/ci.yml`).
 - Export: `make export ARGS="ckpt=<path> format=onnx|coreml"` (config `configs/export.yaml`; CoreML needs macOS). Load a trained student with `training.checkpoint.load_student`; it never builds a teacher.
 - **Always run through make, or `uv run --extra <variant> ...`.** A bare `uv run` re-syncs without the extra and swaps torch for PyPI's default CUDA build on Linux. `make test` asserts the build first (`scripts/check_torch.py`). Use `UV_NO_SYNC=1 uv run ...` after `make setup` if you prefer.
 - Config checks Hydra can't express live in `omni_vision.config.validate()`. Only teachers referenced by a task are loaded (`active_teachers`).
-- Tests: `-m integration` crosses boundaries. `network` and `slow` are deselected by default. `mps` needs an Apple GPU.
+- Tests: `make test` runs 4 processes (`WORKERS=0` for one, for example to debug). `-m integration` crosses boundaries. `network` and `slow` are deselected by default. `mps` needs an Apple GPU.
 
 ## Conventions
 - Conventional Commits (`feat:`, `fix:`, `chore:` ...). PR titles too (CI-enforced).

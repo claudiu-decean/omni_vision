@@ -36,6 +36,7 @@ dev = [
   "pytest-cov>=6.2",
   "pip-audit>=2.9",
   "pre-commit>=4.3",
+  "pytest-xdist>=3.8",
 ]
 
 [tool.uv]
