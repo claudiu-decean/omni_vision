@@ -187,10 +187,11 @@ def test_two_processes_give_the_scores_of_all_samples(tmp_path: Path) -> None:
 
 
 def test_the_detector_trains_on_several_processes(tmp_path: Path) -> None:
-    """DDP stops if a trained parameter gets no gradient."""
+    """DDP stops if a trained parameter gets no gradient. Here also with an earlier frame."""
     proc = subprocess.run(  # noqa: S603 - fixed argv, our own module
         [
             *(sys.executable, "-m", "omni_vision.cli.train", *TINY, *BEVFORMER),
+            "data.history=[-1]",
             *("trainer.devices=2", "trainer.strategy=ddp", "trainer.max_epochs=1"),
             f"hydra.run.dir='{tmp_path}'",
         ],
@@ -204,6 +205,7 @@ def test_the_detector_trains_on_several_processes(tmp_path: Path) -> None:
     assert "sync_dist" not in proc.stderr  # Lightning's warning about values of one process
     ckpt = torch.load(tmp_path / "checkpoints/last.ckpt", map_location="cpu", weights_only=True)
     assert ckpt["global_step"] == 2  # 8 samples, 2 processes with 2 each
+    assert any(k.startswith("model.temporal.") for k in ckpt["state_dict"])
 
 
 def test_removing_perspective_task_drops_head_and_loss(tmp_path: Path) -> None:  # TC18
@@ -212,6 +214,32 @@ def test_removing_perspective_task_drops_head_and_loss(tmp_path: Path) -> None: 
         module, trainer, _ = _train(tmp_path / str(present), *BEVFORMER, *small, *changes)
         names = [*module.state_dict(), *trainer.callback_metrics]
         assert any("perspective" in name for name in names) is present
+
+
+@pytest.mark.parametrize(
+    ("older", "newer", "message"),
+    [
+        (["~tasks.perspective"], [], r"no weights for tasks\.perspective.*: ~tasks\.perspective"),
+        ([], ["data.history=[-1]"], r"no weights for temporal.*: data\.history=\[\]"),
+        ([], ["~tasks.perspective"], r"trained with tasks\.perspective.*does not have"),
+    ],
+)
+def test_resuming_with_another_model_says_what_differs(
+    tmp_path: Path, older: list[str], newer: list[str], message: str
+) -> None:
+    run = [*BEVFORMER, "data.num_train=2", "trainer.max_epochs=1"]
+    _train(tmp_path / "a", *run, *older)
+    last = f"ckpt_path='{tmp_path}/a/checkpoints/last.ckpt'"
+    with pytest.raises(ConfigError, match=message):
+        _train(tmp_path / "b", *run, *newer, "trainer.max_epochs=2", last)
+
+
+def test_a_frozen_encoder_with_perspective_supervision_is_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    small = ["data.num_train=2", "trainer.max_epochs=1"]
+    _train(tmp_path, *BEVFORMER, *small, "freeze=[encoders.image]")
+    assert "perspective supervision (tasks.perspective) cannot adapt it" in caplog.text
 
 
 def test_the_experiment_is_a_detector_for_six_cameras() -> None:
@@ -223,6 +251,7 @@ def test_the_experiment_is_a_detector_for_six_cameras() -> None:
     encoder = cfg.model.bev_encoder
     assert encoder.camera_embedding is True
     assert encoder.num_cameras == len(cfg.data.cameras) == 6
+    assert cfg.model.temporal.history == cfg.data.history == [-1]
     model = build_model(cfg.model, cfg.tasks, {})
     assert model.tasks["detect_3d"].num_classes == 10
 

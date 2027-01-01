@@ -134,6 +134,7 @@ def test_points_near_the_center_learn_the_box() -> None:
 def test_a_visible_box_can_have_its_center_outside_the_image() -> None:
     (camera,) = _seen(torch.cat([_box(10, 10.5), _box(10, 15)]), _camera())
     assert camera.labels.tolist() == [5]  # at u = -5; no part of the other one is visible
+    assert not len(_seen(_box(1, 1.5), _camera())[0].labels)  # beside the camera and behind it
     points, strides, levels = _points(10)
     got = assign_points(camera, points, strides, levels, [48.0])
     assert {float(x) for x in points[got.labels == 5][:, 0]} == {4.5}

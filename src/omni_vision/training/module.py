@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import time
+from collections.abc import Iterable, Mapping
 from typing import Any, cast
 
 import lightning as pl
@@ -201,12 +202,37 @@ class OmniLightningModule(pl.LightningModule):
     def configure_optimizers(self) -> Any:
         return self.build_optimizer(int(self.trainer.estimated_stepping_batches))
 
+    def _check_same_modules(self, state: Mapping[str, Any]) -> None:
+        """Name what was added to or removed from the model since the checkpoint was written."""
+
+        def parts(keys: Iterable[str]) -> set[str]:
+            names = [k.removeprefix("model.").split(".") for k in keys if k.startswith("model.")]
+            return {".".join(n[:2]) if n[0] in ("tasks", "encoders") else n[0] for n in names}
+
+        ours, theirs = parts(self.state_dict()), parts(state)
+        if new := sorted(ours - theirs):
+            how = [
+                "data.history=[]" if name == "temporal" else f"~{name}"
+                for name in new
+                if name == "temporal" or name.startswith("tasks.")
+            ]
+            raise ConfigError(
+                f"the checkpoint has no weights for {', '.join(new)}, so this run cannot resume "
+                "it. " + (f"Resume without: {' '.join(how)}" if how else "Use the same model")
+            )
+        if gone := sorted(theirs - ours):
+            raise ConfigError(
+                f"the checkpoint was trained with {', '.join(gone)}, which this run does not have; "
+                "resume with the same model and tasks"
+            )
+
     def on_load_checkpoint(self, checkpoint: dict[str, Any]) -> None:
-        """Resume only with the same frozen modules.
+        """Resume only with the same modules, of which the same are frozen.
 
         The optimizer matches its state to the parameters by position, so it could end up on
         another module's weights without an error.
         """
+        self._check_same_modules(checkpoint["state_dict"])
         saved = sorted(checkpoint.get("hyper_parameters", {}).get("freeze") or [])
         if saved != sorted(self.cfg.get("freeze") or []):
             raise ConfigError(

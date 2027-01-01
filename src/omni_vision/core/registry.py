@@ -25,6 +25,7 @@ GROUPS: tuple[str, ...] = (
     "matcher",
     "metric",
     "task",
+    "temporal",
     "teacher",
     "dataset",
     "loss",

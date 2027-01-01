@@ -23,6 +23,7 @@ from omni_vision.losses.weighting import FixedWeighting, UncertaintyWeighting
 from omni_vision.metrics.nuscenes import NuScenesDetection
 from omni_vision.models.bev.bevformer import BevFormerEncoder
 from omni_vision.models.bev.ipm import IpmEncoder
+from omni_vision.models.bev.temporal import WarpConcatFusion
 from omni_vision.models.detection.detr_head import DeformableDetrHead
 from omni_vision.models.detection.matcher import HungarianMatcher
 from omni_vision.models.encoders import DummyLidarEncoder, TimmImageEncoder
@@ -51,6 +52,7 @@ BUILTINS: tuple[type, ...] = (
     FpnNeck,
     IpmEncoder,
     BevFormerEncoder,
+    WarpConcatFusion,
     DeformableDetrHead,
     HungarianMatcher,
     NuScenesDetection,

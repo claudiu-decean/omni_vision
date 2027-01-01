@@ -77,6 +77,7 @@ BEV_ENCODER: Contract = {
         _is_range,
     ),
 }
+TEMPORAL: Contract = {"out_channels": _SIZE}
 _METHOD = Attribute("a method", callable)
 TASK: Contract = {
     "requires": Attribute("the batch keys it needs", lambda v: isinstance(v, list | tuple)),

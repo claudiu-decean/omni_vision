@@ -80,8 +80,8 @@ def warn_about_frozen_encoder(model: OmniModel) -> None:
     names = [name for name, task in model.tasks.items() if cast(Task, task).reads_levels]
     if names and not any(p.requires_grad for p in model.encoders[IMAGE].parameters()):
         log.warning(
-            "the image encoder is frozen, so perspective supervision (tasks.%s) cannot adapt it "
-            "and trains only the neck. Fine-tune the encoder, or remove the task with ~tasks.%s",
+            "the image encoder is frozen, so perspective supervision (tasks.%s) cannot adapt it. "
+            "Fine-tune the encoder, or remove the task with ~tasks.%s",
             names[0],
             names[0],
         )

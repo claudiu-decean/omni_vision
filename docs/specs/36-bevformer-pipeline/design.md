@@ -113,7 +113,7 @@ class BevEncoder(nn.Module):
     out_channels: int; bev_size: tuple[int, int]; pc_range: tuple[float, ...]
     def forward(self, levels: list[Tensor], views: ViewGeometry) -> Tensor        # [B,C,Hb,Wb]
 
-class TemporalFusion(nn.Module):
+class TemporalFusion(nn.Module):    # built with in_channels, pc_range and history (the frame offsets)
     out_channels: int
     def forward(self, bev: Tensor, history: Tensor, ego_motion: Tensor, valid: Tensor) -> Tensor
 
@@ -213,7 +213,8 @@ History is a list of keyframe offsets (`history: [-1]`). Keyframes are 0.5 s apa
 | A camera embedding is copied or resumed with other `data.cameras`, or in another order | `ConfigError` |
 | Resume with a changed config for a finished stage | `ConfigError` listing the differing keys (AC1.5) |
 | Point behind a camera or outside the image | Masked out of the attention; a BEV cell that no camera sees keeps its query |
-| Start of a scene | `history_valid=false`; the current BEV fills the slot (AC3.5) |
+| Start of a scene, or a cell that the earlier BEV does not cover | The current BEV fills the slot (AC3.5) |
+| Resume with other tasks or without the earlier frames | `ConfigError` naming what differs and how to resume |
 | Frozen encoder with a perspective task | Warning (AC4.3) |
 | Non-finite matching cost | `FloatingPointError` from the existing guard, instead of a scipy error |
 | Resume with another `init` for a stage that has started | `ConfigError`; other changes to it give a warning |

@@ -1,4 +1,5 @@
 # Six cameras -> image encoder -> feature pyramid -> BEV map. The detection head is in `tasks`.
+# Earlier frames are fused if data.history has any; data.history=[] uses the current frame alone.
 # Another BEV encoder: model/bev_encoder=ipm
 defaults:
   - bev_encoder: bevformer_v2_small
@@ -17,4 +18,8 @@ neck:
   start: 1       # strides 8, 16, 32 and 64
   num_levels: 4
   summary_norm: false  # no task reads the summary, and DDP stops at weights without a gradient
+temporal:
+  name: warp_concat
+  history: ${oc.select:data.history,[]}
+  num_blocks: 2
 loss_weighting: fixed  # fixed | uncertainty

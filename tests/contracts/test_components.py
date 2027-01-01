@@ -20,6 +20,7 @@ from omni_vision.core.contracts import (
     IMAGE_ENCODER,
     MULTILEVEL_NECK,
     NECK,
+    TEMPORAL,
     check_contract,
 )
 from omni_vision.core.geometry import focal_length, project, rigid_transform
@@ -45,6 +46,8 @@ CASES: dict[str, dict[str, dict[str, Any]]] = {
         "deformable_detr_3d": {"num_queries": 7, "num_layers": 2, "num_heads": 2},
     },
     "matcher": {"hungarian_3d": {}},
+    "temporal": {"warp_concat": {"history": [-2, -1]}},
+    "metric": {"nuscenes_detection": {}},
 }
 STRIDES = (8, 16, 32, 64)
 PYRAMID = (4, 8, 16, 32)
@@ -224,3 +227,36 @@ def test_matcher_contract(name: str) -> None:
     scores[order, labels] = 4.0
     queries, objects = _build("matcher", name)(scores, boxes, labels, boxes[order])
     assert queries[objects.argsort()].tolist() == order.tolist()
+
+
+@pytest.mark.parametrize("name", CASES["temporal"])
+def test_temporal_contract(name: str) -> None:
+    torch.manual_seed(0)
+    pc_range = tuple(map(float, BEV["pc_range"]))
+    fusion = _build("temporal", name, in_channels=12, pc_range=pc_range)
+    check_contract(fusion, TEMPORAL, path="model.temporal", name=name)
+    bev, history = torch.rand(2, 12, 6, 10, requires_grad=True), torch.rand(2, 2, 12, 6, 10)
+    motion = torch.eye(4).expand(2, 2, 4, 4)
+    valid = torch.tensor([[False, True], [True, True]])
+    out = fusion(bev, history, motion, valid)
+    assert out.shape == (2, fusion.out_channels, 6, 10)
+    out.sin().sum().backward()
+    assert bev.grad is not None
+    assert bev.grad.any()
+    assert not [n for n, p in fusion.named_parameters() if p.grad is None]
+
+    torch.testing.assert_close(fusion(bev[1:], history[1:], motion[1:], valid[1:]), out[1:])
+    unused = history.clone()
+    unused[0, 0] += 1
+    torch.testing.assert_close(fusion(bev, unused, motion, valid), out)
+
+
+@pytest.mark.parametrize("name", CASES["metric"])
+def test_metric_contract(name: str) -> None:
+    metric = _build("metric", name)
+    boxes = torch.tensor([[5.0, 0, 0, 2, 4, 1, 0, 0, 0]])
+    truth = {"boxes": boxes, "labels": torch.tensor([0])}
+    metric.update([{**truth, "scores": torch.tensor([0.9])}], [truth])
+    values = metric.compute()
+    assert values
+    assert all(isinstance(k, str) and v.ndim == 0 for k, v in values.items())
