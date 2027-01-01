@@ -51,6 +51,8 @@ def _plan(*changes: str, **stage: Any) -> list[Any]:
 def test_a_detector_stage_that_fits_its_data_is_accepted() -> None:
     assert len(_plan()) == 1
     assert len(_plan("tasks.detect_3d.num_classes=10")) == 1  # more classes than the data has
+    unscored = ["+trainer.limit_val_batches=0", "tasks.detect_3d.metric=null"]
+    assert len(_plan(*unscored)) == 1  # without validation, the monitor does not matter
 
 
 def test_trying_a_detector_leaves_the_model_as_it_was(monkeypatch: pytest.MonkeyPatch) -> None:

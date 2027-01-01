@@ -149,7 +149,7 @@ class Task(nn.Module):
 
 ### D4. Detection losses
 - `detect_3d`: focal loss (weight 2.0) and L1 box loss (0.25) at each decoder layer, after one-to-one Hungarian matching with the same costs. Unknown velocities are masked. With no boxes, the loss is divided by at least 1 (AC4.4).
-- `perspective_3d`: per FPN location, class, center-ness, center offset, depth, size, rotation and velocity. Targets come from the 3D boxes projected into each camera, so no 2D labels are needed. Predicted depth is scaled by the focal length, because the nuScenes cameras differ.
+- `perspective_3d`: per FPN location, class, center-ness, center offset, depth, size, rotation and velocity. Targets come from the 3D boxes projected into each camera, so no 2D labels are needed. Predicted depth is scaled by the focal length, because the nuScenes cameras differ. Rotation and velocity are relative to the ray from the camera to the box, because an image does not show where its camera points.
 
 The BEV loss weights are those of the BEVFormer-tiny config. The v2 configs use smooth L1 at 0.75 instead; both are config values.
 

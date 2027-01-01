@@ -130,11 +130,16 @@ def test_best_checkpoint_has_highest_nds(
     assert samples == [4, 4, 4, 4]  # each epoch starts over
 
 
-def test_a_monitor_that_is_never_logged_stops_before_training(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match=r"trainer\.monitor.*'val/detect_3d/nds'.*NDS"):
-        _train(tmp_path, *BEVFORMER, "trainer.monitor=val/detect_3d/nds")
-    loss = ["trainer.monitor=val/loss", "trainer.monitor_mode=min", "trainer.max_epochs=1"]
-    assert _train(tmp_path, *BEVFORMER, *loss)[1].global_step == 4
+@pytest.mark.parametrize("monitor", ["val/detect_3d/nds", "detect_3d/NDS"])
+def test_a_monitor_that_is_never_logged_stops_before_training(tmp_path: Path, monitor: str) -> None:
+    with pytest.raises(ConfigError, match=rf"trainer\.monitor.*'{monitor}'.*NDS"):
+        _train(tmp_path, *BEVFORMER, f"trainer.monitor={monitor}")
+
+
+@pytest.mark.parametrize("monitor", ["val/loss", "train/detect_3d/loss", "lr", "null"])
+def test_other_monitors_can_be_used(tmp_path: Path, monitor: str) -> None:
+    small = ["data.num_train=2", "trainer.max_epochs=1", "trainer.monitor_mode=min"]
+    assert _train(tmp_path, *BEVFORMER, *small, f"trainer.monitor={monitor}")[1].global_step == 1
 
 
 def _score(rank: int, folder: str) -> None:
@@ -151,6 +156,13 @@ def _score(rank: int, folder: str) -> None:
     for part in [samples[:15], samples[15:]][rank]:  # not the same number of batches
         metric.update(*([x] for x in from_reference(part)))
     values = {k: float(v) for k, v in metric.compute().items()}
+    # A box in one process and a detection at the same place in the other do not match.
+    car = {"boxes": torch.tensor([[5.0, 0, 0, 2, 4, 1, 0, 0, 0]]), "labels": torch.tensor([0])}
+    none = {"boxes": torch.zeros(0, 9), "labels": torch.zeros(0, dtype=torch.long)}
+    found, truth = (none, car) if rank == 0 else (car, none)
+    metric = build("metric", {"name": "nuscenes_detection"})  # both count from 0 again
+    metric.update([{**found, "scores": torch.ones(len(found["labels"]))}], [truth])
+    values["apart"] = float(metric.compute()["AP_car"])
     Path(folder, f"{rank}.json").write_text(json.dumps(values))
     torch.distributed.destroy_process_group()
 
@@ -158,7 +170,7 @@ def _score(rank: int, folder: str) -> None:
 def test_two_processes_give_the_scores_of_all_samples(tmp_path: Path) -> None:
     start: Any = torch.multiprocessing
     start.spawn(_score, args=(str(tmp_path),), nprocs=2)
-    expected = json.loads(REFERENCE.read_text())["expected"]
+    expected = {**json.loads(REFERENCE.read_text())["expected"], "apart": 0.0}
     for rank in range(2):
         assert json.loads((tmp_path / f"{rank}.json").read_text()) == pytest.approx(expected)
 

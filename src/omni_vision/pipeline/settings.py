@@ -25,11 +25,9 @@ from omni_vision.tasks.base import Task
 from omni_vision.training.callbacks import build_callbacks
 from omni_vision.training.checkpoint import without_pretrained
 from omni_vision.training.loggers import NO_WANDB, check_logger
-from omni_vision.training.module import OmniLightningModule
+from omni_vision.training.module import LOGGED, OmniLightningModule
 from omni_vision.training.trainer import build_trainer
 from omni_vision.utils.device import DeviceChoice
-
-LOGGED = ("train/loss", "val/loss", "lr", "throughput_img_s", "mem_gb")
 
 
 def try_settings(
@@ -125,7 +123,9 @@ def _try_detectors(cfg: Mapping[str, Any], model: OmniModel) -> None:
             )
     batch = collate([dataset[0]])
     out = model.eval()(batch, tasks=list(tasks))
-    monitor = str(cfg["trainer"].get("monitor"))
+    # Without validation, the last checkpoint is also the best one, whatever the monitor is.
+    unused = cfg["trainer"].get("limit_val_batches") == 0
+    monitor = "" if unused else str(cfg["trainer"].get("monitor"))
     for name, task in tasks.items():
         target = task.targets(batch, {})
         logged = {*task.loss(out[name], target), *task.metrics(out[name], target)}

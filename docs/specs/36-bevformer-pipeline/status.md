@@ -1,7 +1,7 @@
 # Status: 36 Staged pipeline with BEVFormer v2
 
 - **Track:** Full (epic + sub-issues)
-- **Current phase:** Build T6
+- **Current phase:** Build T8
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/36
@@ -46,6 +46,8 @@
 | 2027-01-01 | PR review #70 | approved | One round by a separate reviewer agent, which matched the metric with the devkit on 23 further cases and with two processes. Its findings (wrong scores when the metric is called instead of updated, half precision, slow with many samples) are fixed in the T7.3 PR |
 | 2027-01-01 | Samples per step (#43) | decided | The first training again, averaging 8 samples per step, with 60 warmup steps. Unseen scenes, last epoch: mAP 0.013 instead of 0.010, NDS 0.033 instead of 0.026; best epoch by loss: 0.016 and 0.031 instead of 0.013 and 0.025. The gain is small and from one run each, but it agrees with the 8 samples per step that the learning rate was made for, so it is now the default |
 | 2027-01-01 | Build T7.3 (#43) | green | The scores are logged after each validation and `best.ckpt` has the highest NDS. Two CPU processes give the scores of one. Also run on MPS. The metric takes 1.3 s for 6019 samples with 300 detections each |
+| 2027-01-01 | PR review #71 | approved | One round by a separate reviewer agent. The logged scores equal those it computed by hand from the checkpoint, and it repeated its 23 comparisons with the devkit. The tests and the monitor check it asked for are in the first T8 PR |
+| 2027-01-01 | Build T8.1 (#44) | green | On 41 real training samples at 448x800, the cameras see 1,653 box centers and each one gets at least one feature point. Decoding the targets with an independent calculation gives the labeled centers back within 4e-5 m and the headings within 1e-6 |
 
 ## Decisions
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.
