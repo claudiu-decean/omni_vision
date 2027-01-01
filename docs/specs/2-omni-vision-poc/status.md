@@ -1,7 +1,7 @@
 # Status: 0001 omni-vision PoC
 
 - **Track:** Greenfield → Full (epic + sub-issues)
-- **Current phase:** T1–T9 merged; T10 (#12) waits for DINOv3 access
+- **Current phase:** Done
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/2
@@ -38,6 +38,8 @@
 | 2026-12-30 | Build T10.1, T10.2 (#12) | green | `make train-poc`, README, cloud GPU script and runbook (not run on NVIDIA hardware). TC59: the last CI build jobs took 115–159 s (limit 5 min) |
 | 2026-12-30 | Verify T10.3 (#12) | open | Rehearsal of TC26 **without DINOv3**: `make train-poc` on the M6 with real nuScenes-mini and SigLIP2, 1 epoch (122 steps, batch 16, `32-true`) in 208 s, 12.1 img/s, 5.2 GB. Train loss 1.52 → 0.53, val loss 0.49, no unsupported-operation errors or NaN weights. Eval and ONNX export then ran on its checkpoint (summary cosine 0.904, dense 0.622; ONNX abs 1.2e-5). TC26 still needs a run with both teachers. TC53: the ruleset requires `ci`, `analyze (python)`, `dependency-review`, `gitleaks` and `conventional-title`, but not Semgrep, which AC10.2 expects |
 | 2026-12-30 | TC53 (AC10.2) | green | The `protect-main` ruleset now also requires the `semgrep` check, approved by @claudiu-decean. The job is skipped on Dependabot PRs, which GitHub counts as passing |
+| 2026-12-31 | TC26 (AC4.4) | green | `experiment=poc_distill` with DINOv3 and SigLIP2 on the M6 and the real nuScenes-mini, 1 epoch (122 steps) in 365 s, without errors. Val loss 1.319 (DINOv3 0.836, SigLIP2 0.483). Cosine similarity with DINOv3: summary 0.551, dense 0.712; with SigLIP2: 0.908 and 0.624 |
+| 2027-01-01 | TC55 (AC10.3) | green | `pytest -m network`: the real DINOv3 and SigLIP2 load and give the expected shapes, 3 passed. #12 and the epic #2 are complete |
 
 ## Decisions
 - 2026-12-30: One inline Semgrep exception, `pickles-in-pytorch` in `training/checkpoint.py`, approved by @claudiu-decean: the rule flags every `torch.load`, and this call uses `weights_only=True`.

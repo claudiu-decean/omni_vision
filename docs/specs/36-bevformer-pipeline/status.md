@@ -1,7 +1,7 @@
 # Status: 36 Staged pipeline with BEVFormer v2
 
 - **Track:** Full (epic + sub-issues)
-- **Current phase:** Build T11
+- **Current phase:** Done
 - **Owner:** @claudiu-decean / agent: Claude Code
 - **Spec:** ./spec.md · **Design:** ./design.md · **Test plan:** ./test-plan.md · **Tasks:** ./tasks.md
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/36
@@ -63,6 +63,7 @@
 | 2027-01-01 | Overfit check TC47 (#47) | passed | `experiment=bevformer_v2` from the SigLIP2-distilled backbone, fine-tuned, on 10 training samples of nuScenes-mini without augmentation, 1 sample per step, 120 epochs, 56 min on MPS. On those samples: mAP 0.785 and NDS 0.539 (0.137 and 0.105 after 40 epochs, 0.684 and 0.460 after 80). The speed error stays at 1.6 m/s |
 | 2027-01-01 | Full pipeline TC46, TC51 (#47) | partly | `pipeline=bevformer_v2` on the M6, see the results below. Open: one epoch of the frozen mode through the pipeline command. It ran through `cli.train` only |
 | 2027-01-01 | CI time TC50 (#47) | passed | In #79 pytest takes about 3 to 4 minutes on Python 3.12 and 3.13. The whole build job, with setup, lint and build, takes about 4 to 5.5 minutes |
+| 2027-01-01 | PR review #79 | approved | Two rounds by a separate reviewer agent. It confirmed the recorded scores, times and memory, and found draft files of other work that were committed by mistake. They were taken out before the merge |
 
 ## Results on nuScenes-mini (T11.3)
 Official split: 323 training and 81 validation samples. M6 with 32 GB, MPS, one sample per batch, 8 per optimizer step. Scores are those of `make eval` for `best.ckpt`.
@@ -86,6 +87,7 @@ Official split: 323 training and 81 validation samples. M6 with 32 GB, MPS, one 
 - The fine-tuned run was stopped by a time limit in epoch 2 and continued with `resume=` from the end of epoch 1.
 
 ## Decisions
+- 2027-01-01: AC6.1 is accepted without a complete epoch of the frozen mode through the pipeline command on nuScenes-mini (by @claudiu-decean). The frozen mode ran 8 epochs through `cli.train`, and TC1 runs it through the pipeline with tiny stages.
 - 2027-01-01: The next experiments use a frozen `convnext_tiny.fb_in22k` without distillation, to iterate faster. The fine-tuned run was stopped, and comparing the distilled with the published backbone waits for more data (both requested by @claudiu-decean).
 - 2027-01-01: `pytest-xdist` is a development dependency, to shorten the tests on CI (approved by @claudiu-decean). In #78 pytest took 5:44 on Python 3.12 (10:05 before) and 4:51 on 3.13 (8:05 before).
 - 2026-12-31: `bevformer_v2` has a camera embedding, on by default as in the reference (requested by @claudiu-decean). It fixes the number and order of the cameras; `camera_embedding=false` lifts that.
