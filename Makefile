@@ -27,7 +27,7 @@ typecheck: ## Static type checking
 
 test: ## Run tests with coverage in WORKERS=4 processes (asserts the selected torch build first)
 	$(RUN) python scripts/check_torch.py $(TORCH)
-	$(RUN) pytest -n $(WORKERS)
+	OMP_NUM_THREADS=1 $(RUN) pytest -n $(WORKERS) --dist=worksteal
 
 build: ## Build sdist + wheel, and check the wheel ships the config tree
 	rm -rf dist
