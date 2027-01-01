@@ -69,8 +69,9 @@ class Detect3DTask(Task):
         metric: Mapping[str, Any] | None = None,
         max_detections: int = 300,
     ) -> None:
-        super().__init__(task_name, requires, weight)
         path = f"tasks.{task_name}"
+        epoch_metric = build("metric", metric, path=f"{path}.metric") if metric else None
+        super().__init__(task_name, requires, weight, epoch_metric)
         check_positive(path, num_classes=num_classes, max_detections=max_detections)
         self.max_detections = max_detections
         check_weights(
@@ -89,7 +90,6 @@ class Detect3DTask(Task):
             num_classes=num_classes,
         )
         self.matcher = build("matcher", matcher, path=f"{path}.matcher")
-        self.epoch_metric = build("metric", metric, path=f"{path}.metric") if metric else None
 
     def forward(self, f: Features) -> TaskOutput:
         out: TaskOutput = self.head(f.bev)
