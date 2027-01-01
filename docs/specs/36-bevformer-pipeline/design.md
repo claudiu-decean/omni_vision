@@ -142,7 +142,8 @@ The model fails with a clear error if a BEV encoder gets `[B,3,H,W]`, or the rev
 ```python
 class Task(nn.Module):
     def targets(self, batch: Batch, teachers: Mapping[str, TeacherOutput]) -> Any   # default: teachers[self.teacher]
-    epoch_metric: Metric | None = None                                             # e.g. nuscenes_detection
+    epoch_metric: Metric | None                                                    # e.g. nuscenes_detection
+    def update_epoch_metric(self, out: TaskOutput, batch: Batch) -> None
 ```
 `compute_losses` calls `task.targets(...)` and no longer requires a teacher. The weighted sum gives `λ_bev·L_bev + λ_pers·L_pers` through the task weights (AC4.2).
 

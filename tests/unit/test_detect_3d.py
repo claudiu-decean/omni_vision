@@ -142,15 +142,13 @@ def test_the_order_of_queries_and_boxes_does_not_matter() -> None:
     boxes = [_box(1.0), _box(15.0), _box(-6.0, 2.0)]
     truth = [(0, _box(0.0)), (2, _box(-9.0, 6.0))]
     out, target = _out(logits, boxes), task.targets(_batch(truth), {})
-    loss, metrics = task.loss(out, target), task.metrics(out, target)
+    loss = task.loss(out, target)
     assert float(loss["box"]) == pytest.approx((1.0 + 3.0 + 4.0) / 2, abs=1e-5)
-    assert float(metrics["center_distance"]) == pytest.approx((1.0 + 5.0) / 2, abs=1e-5)
     for order in ([1, 2, 0], [2, 0, 1]):
         out = _out([logits[i] for i in order], [boxes[i] for i in order])
         for objects in (truth, truth[::-1]):
             target = task.targets(_batch(objects), {})
             torch.testing.assert_close(task.loss(out, target), loss)
-            torch.testing.assert_close(task.metrics(out, target), metrics)
 
 
 def test_boxes_outside_the_bev_are_left_out() -> None:
@@ -172,14 +170,28 @@ def test_the_data_must_have_boxes() -> None:
         _task().targets({"image": torch.rand(1, 3, 64, 64)}, {})
 
 
-def test_the_metric_is_the_center_distance_of_matched_boxes() -> None:
-    task = _task()
-    last = _out([[2.0, 0.0, 0.0], [0.0, 0.0, 0.0]], [_box(3.0, 4.0), _box(15.0)])
-    first = _out([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]], [_box(15.0), _box(1.0)])
-    out = {k: torch.cat([first[k], last[k]]) for k in last}
-    metrics = task.metrics(out, task.targets(_batch([(0, _box(0.0, 0.0))]), {}))
-    assert float(metrics["center_distance"]) == pytest.approx(5.0, abs=1e-4)
-    assert task.metrics(out, task.targets(_batch([]), {})) == {}
+def test_detections_are_the_best_pairs_of_query_and_class() -> None:
+    task = _task(max_detections=3)
+    first = _out([[9.0, 9.0, 9.0], [9.0, 9.0, 9.0]], [_box(7.0), _box(8.0)])
+    last = _out([[2.0, -1.0, 0.5], [-4.0, 1.0, -5.0]], [_box(3.0, 4.0), _box(-6.0)])
+    (found,) = task.detections({k: torch.cat([first[k], last[k]]) for k in last})
+    assert found["labels"].tolist() == [0, 1, 2]
+    torch.testing.assert_close(found["scores"], torch.tensor([2.0, 1.0, 0.5]).sigmoid())
+    torch.testing.assert_close(found["boxes"][:, 0], torch.tensor([3.0, -6.0, 3.0]))
+    torch.testing.assert_close(found["boxes"][0], torch.tensor(_box(3.0, 4.0)))
+    assert len(_task(max_detections=300).detections(last)[0]["scores"]) == 6
+
+
+def test_the_epoch_metric_scores_all_labeled_boxes() -> None:
+    task = _task(metric={"name": "nuscenes_detection"})
+    out = _out([[3.0, -9.0, -9.0]], [_box(1.0)])
+    near, beyond = (0, _box(1.0)), (0, _box(30.0))  # outside the BEV, but it counts as missed
+    task.update_epoch_metric(out, _batch([near]))
+    assert float(task.epoch_metric.compute()["AP_car"]) == pytest.approx(1.0)
+    task.epoch_metric.reset()
+    task.update_epoch_metric(out, _batch([near, beyond]))
+    assert float(task.epoch_metric.compute()["AP_car"]) < 0.6
+    assert _task().epoch_metric is None
 
 
 def test_the_weight_of_the_task_is_used() -> None:
