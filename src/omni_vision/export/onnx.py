@@ -41,7 +41,7 @@ def export_onnx(
     session = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
     worst: dict[str, Parity] = {}
     for example, reference in zip(examples, references, strict=True):
-        feed = {i.name: example[i.name].numpy() for i in session.get_inputs()}
+        feed = {n: example[n].numpy() for n in names}  # fails if the file lost an input
         outputs = session.run(wrapper.output_names, feed)
         got = dict(zip(wrapper.output_names, outputs, strict=True))
         parity = check_parity(reference, got, absolute=ATOL, angles=wrapper.angles)

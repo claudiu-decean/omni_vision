@@ -109,7 +109,7 @@ def export_onnx(wrapper, examples: Sequence[dict[str, Tensor]], path) -> dict[st
 ```
 - The input names follow from the model: `image`; `ego2img` with a `bev_encoder`; `ego_motion` and `history_valid` with `temporal`.
 - Cameras for the examples: the ring of `synthetic_multiview` moves to `core/geometry.camera_ring(count, image_size)`, used by both. Export needs no dataset.
-- The model is traced with the first example. **Parity is checked on two**: the second has other images, another rig, and no valid history. This catches any value that tracing has fixed.
+- The model is traced with the first example. **Parity is checked on three**: the others have other images, another rig and another motion; one has no valid history. This catches any value that tracing has fixed.
 - Tracing runs under `torch.no_grad()`, and only the exported heads run.
 - Detectors take one sample without a batch axis, so the images have 5 dimensions. `OmniModel` splits the frames in one place, which both the batched path and the export use.
 - The image size is that of training, as today.

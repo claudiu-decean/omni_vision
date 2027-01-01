@@ -56,11 +56,16 @@ def test_exported_graph_excludes_teachers(tiny_ckpt: Path, tmp_path: Path) -> No
 def test_coreml_export_parity_fp16_relative_and_fp32_absolute(  # TC46
     tiny_ckpt: Path, tmp_path: Path, precision: str
 ) -> None:
+    import coremltools as ct
+
     cfg = _cfg(tiny_ckpt, tmp_path / "out", "format=coreml", f"precision={precision}")
     result = export(cfg)
     assert result.path.name == "omni_vision.mlpackage"
     assert result.path.is_dir()
     assert list(result.parity) == NAMES
+    image = ct.models.MLModel(str(result.path)).get_spec().description.input[0]
+    float32 = ct.proto.FeatureTypes_pb2.ArrayFeatureType.FLOAT32
+    assert image.type.multiArrayType.dataType == float32  # apps fill this buffer
     for p in result.parity.values():
         assert p.relative <= 0.02 if precision == "fp16" else p.absolute <= 1e-2
 

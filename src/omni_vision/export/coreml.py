@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import torch
 from torch import Tensor
 
@@ -27,7 +28,8 @@ def export_coreml(
         convert_to="mlprogram",
         compute_precision=ct.precision.FLOAT16 if fp16 else ct.precision.FLOAT32,
         minimum_deployment_target=ct.target.macOS14,
-        inputs=[ct.TensorType(name=IMAGE, shape=image.shape)],
+        # Without a dtype, fp16 conversion would also change the type of the input.
+        inputs=[ct.TensorType(name=IMAGE, shape=image.shape, dtype=np.float32)],
         # CoreML names must be identifiers, so `<task>.dense` becomes `<task>_dense`.
         outputs=[ct.TensorType(name=n.replace(".", "_")) for n in wrapper.output_names],
     )

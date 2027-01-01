@@ -45,7 +45,7 @@ def export(cfg: DictConfig) -> ExportResult:
     if student.model.bev_encoder is not None and cfg.format == "coreml":
         raise ConfigError("CoreML export of a detector is not supported yet; use format=onnx")
     wrapper = ExportWrapper(student.model).eval()
-    examples = [example_inputs(student, seed) for seed in (0, 1)]
+    examples = [example_inputs(student, seed) for seed in (0, 1, 2)]
     out_dir = Path(cfg.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     if cfg.format == "onnx":

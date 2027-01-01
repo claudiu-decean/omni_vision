@@ -1,14 +1,16 @@
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 import torch
-from torch import nn
+from torch import Tensor, nn
 
 from omni_vision.cli.export import export
 from omni_vision.config import compose
 from omni_vision.core.errors import ConfigError, ExportParityError
+from omni_vision.export.onnx import export_onnx
 from omni_vision.export.wrapper import ExportWrapper, check_parity
 from omni_vision.tasks.base import Task
 
@@ -73,3 +75,62 @@ def test_parity_compares_an_angle_as_an_angle() -> None:  # TC11
         check_parity(want, got, absolute=1e-3, angles={"t.boxes": 0})
     with pytest.raises(ExportParityError):  # and a NaN still fails
         check_parity(want, boxes(float("nan")), absolute=1e-3, angles={"t.boxes": 1})
+
+
+class _Bev(Task):
+    reads_bev = True
+
+    def __init__(self) -> None:
+        super().__init__("bev", ["image"])
+
+    def forward(self, f: Any) -> dict[str, Tensor]:
+        return {"out": f}
+
+
+class _PerCamera(_Bev):
+    reads_bev = False
+
+
+class _Detector(_Model):
+    bev_encoder = True  # type: ignore[assignment]
+
+    def sample_features(self, inputs: Any) -> Tensor:
+        return torch.zeros(1, 2)  # [B, ...] of a BEV task, or [N, ...] of a per-camera one
+
+    def forward(self) -> None:
+        """Unused."""
+
+
+def test_only_a_bev_task_loses_the_batch_axis() -> None:
+    wrapper = ExportWrapper(_Detector(a=_Bev(), b=_PerCamera()))  # type: ignore[arg-type]
+    bev, per_camera = wrapper(torch.zeros(1), torch.zeros(1))
+    assert bev.shape == (2,)
+    assert per_camera.shape == (1, 2)
+
+
+class _Lying(nn.Module):
+    """Returns its input, but claims another output for inputs of ones."""
+
+    def __init__(self, offset: float) -> None:
+        super().__init__()
+        self.input_names, self.angles = ["x"], {"t.out": 0}
+        self.offset = offset
+        self.output_names: list[str] = []
+
+    def forward(self, x: Tensor) -> tuple[Tensor, ...]:
+        self.output_names = ["t.out"]
+        return (x * 1,)
+
+    def reference(self, x: Tensor) -> dict[str, Any]:
+        self.output_names = ["t.out"]
+        return {"t.out": x.numpy() + (self.offset if x[0, 0] == 1 else 0)}
+
+
+def test_onnx_parity_is_checked_on_every_example(tmp_path: Path) -> None:
+    examples = [{"x": torch.zeros(1, 2)}, {"x": torch.ones(1, 2)}]
+    with pytest.raises(ExportParityError):
+        export_onnx(_Lying(0.5), examples, tmp_path / "a.onnx")  # type: ignore[arg-type]
+    worst = export_onnx(_Lying(5e-4), examples, tmp_path / "b.onnx")  # type: ignore[arg-type]
+    assert worst["t.out"].absolute == pytest.approx(5e-4, rel=0.01)  # of all examples
+    one = [{"x": torch.ones(1, 1)}]  # its only column is the angle
+    export_onnx(_Lying(2 * math.pi), one, tmp_path / "c.onnx")  # type: ignore[arg-type]

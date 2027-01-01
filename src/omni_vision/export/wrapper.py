@@ -27,7 +27,8 @@ class ExportWrapper(nn.Module):
 
     A student takes ``image [1,3,H,W]`` in [0,1]. A detector takes one sample as the datasets give
     it, without a batch axis: ``image [T,N,3,H,W]``, ``ego2img [T,N,4,4]`` and, with history,
-    ``ego_motion [T-1,4,4]`` and ``history_valid [T-1]``; its outputs have no batch axis either.
+    ``ego_motion [T-1,4,4]`` and ``history_valid [T-1]``; the outputs of its BEV tasks have no batch
+    axis either.
     Outputs are ``<task>.<output>``; tasks that only help training are left out.
     """
 
@@ -61,8 +62,10 @@ class ExportWrapper(nn.Module):
         for name, task in tasks.items():
             out = task(f)
             export = getattr(task, "export_outputs", None)  # a task need not derive from Task
+            # Only a BEV task has the sample on its first axis; others have the cameras there.
+            strip = self.sample and getattr(task, "reads_bev", False)
             for key, value in (export(out) if export else out).items():
-                outputs[f"{name}.{key}"] = value[0] if self.sample else value
+                outputs[f"{name}.{key}"] = value[0] if strip else value
         self.output_names = list(outputs)
         return tuple(outputs.values())
 
@@ -76,8 +79,9 @@ class ExportWrapper(nn.Module):
 def example_inputs(student: LoadedStudent, seed: int) -> dict[str, Tensor]:
     """Random inputs of the sizes of training, by name.
 
-    Seed 0 is traced. Another seed has other images and, for a detector, wider cameras that are
-    turned and see more BEV cells, and no valid history. This catches values fixed by tracing.
+    Seed 0 is traced. Other seeds have other images and, for a detector, wider cameras that are
+    turned and see more BEV cells, and another motion. Seed 1 has no valid history, the others do.
+    This catches values fixed by tracing.
     """
     data = student.cfg["data"]
     h, w = data["image_size"]
@@ -99,7 +103,7 @@ def example_inputs(student: LoadedStudent, seed: int) -> dict[str, Tensor]:
     if student.model.temporal is not None:
         motion = rigid_transform([math.cos(0.05), 0, 0, math.sin(0.05)], [-2.0 - seed, 0.2, 0])
         inputs[EGO_MOTION] = motion.float().expand(t - 1, 4, 4).clone()
-        inputs[HISTORY_VALID] = torch.full((t - 1,), not seed)
+        inputs[HISTORY_VALID] = torch.full((t - 1,), seed != 1)
     return inputs
 
 
