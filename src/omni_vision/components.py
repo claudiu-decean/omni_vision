@@ -30,6 +30,7 @@ from omni_vision.models.fusion import SumFusion
 from omni_vision.models.neck import FpnLiteNeck, FpnNeck
 from omni_vision.tasks.detect_3d import Detect3DTask
 from omni_vision.tasks.distill import DistillFeatureTask
+from omni_vision.tasks.perspective_3d import Perspective3DTask
 from omni_vision.teachers.dinov3 import DINOv3Teacher
 from omni_vision.teachers.siglip2 import SigLIP2Teacher
 from omni_vision.teachers.tiny import TinyViTTeacher
@@ -55,6 +56,7 @@ BUILTINS: tuple[type, ...] = (
     NuScenesDetection,
     DistillFeatureTask,
     Detect3DTask,
+    Perspective3DTask,
     TinyViTTeacher,
     DINOv3Teacher,
     SigLIP2Teacher,

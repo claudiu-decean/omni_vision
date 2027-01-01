@@ -1,0 +1,12 @@
+# The extra loss of BEVFormer v2 on the camera features. Turn it off with ~tasks.perspective.
+name: perspective_3d
+requires: [image, ego2img]
+weight: 1.0
+num_classes: 10  # the nuScenes detection classes; must fit the data
+num_convs: 2
+# In pixels of the network input; larger boxes belong to the next level of the neck. As in FCOS3D,
+# this is six cells of each level.
+extent_limits: [48, 96, 192]
+class_weight: 1.0
+box_weight: 1.0
+velocity_weight: 0.05  # of the velocity within the box loss

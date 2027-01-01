@@ -20,6 +20,9 @@ class Task(nn.Module):
     # True: built with in_channels, bev_size and pc_range of the BEV map instead of dense_channels
     # and summary_channels of the neck.
     reads_bev: bool = False
+    # True: built with in_channels and level_strides of the neck's feature levels instead. Such a
+    # task trains the image encoder directly.
+    reads_levels: bool = False
     # Filled by update_epoch_metric() for each validation batch; its values are logged as
     # val/<task>/<name> once the epoch has ended, over all processes.
     epoch_metric: Metric | None

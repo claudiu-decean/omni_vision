@@ -30,7 +30,9 @@ from omni_vision.training.optim import warmup_cosine
 from omni_vision.utils.redact import redact
 
 TEACHERS_PREFIX = "teachers."
-LOGGED = ("train/loss", "val/loss", "lr", "throughput_img_s", "mem_gb")  # by every run
+# What a run can be monitored by, whatever its tasks are. Lightning itself provides step and epoch;
+# mem_gb needs an accelerator.
+LOGGED = ("train/loss", "val/loss", "lr", "throughput_img_s", "mem_gb", "step", "epoch")
 
 
 def mem_gb(device: torch.device) -> float | None:
@@ -148,7 +150,10 @@ class OmniLightningModule(pl.LightningModule):
         The names of the ``val/`` values are known from the validation before training, so without
         it only the prefix is checked. Of ``train/`` names, only the prefix is ever checked.
         """
-        monitor = self.cfg["trainer"].get("monitor")
+        trainer = self.cfg["trainer"]
+        if trainer.get("limit_val_batches") == 0 or not trainer.get("enable_checkpointing", True):
+            return  # it is not used
+        monitor = trainer.get("monitor")
         if monitor is None or monitor in LOGGED or monitor.startswith("train/"):
             return
         if monitor in self._validated or (monitor.startswith("val/") and not self._validated):

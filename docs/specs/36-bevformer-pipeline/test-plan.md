@@ -23,7 +23,7 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC15 | AC2.2 | contract | test_every_component_has_a_case, test_neck_contract, test_bev_encoder_contract | tests/contracts/ | green for the groups up to T5 |
 | TC16 | AC2.3 | unit | test_contract_violation_names_config_path_and_attribute, test_neck_contract_violation_names_config_path, test_task_contract_violation_names_config_path | tests/unit/test_omni_model.py | green |
 | TC17 | AC2.4 | unit | test_non_timm_encoder_builds_and_runs, test_resnet18_backbone_builds_and_runs, test_reported_channels_and_strides_match_the_maps | tests/unit/test_omni_model.py, tests/unit/test_backbone.py | green |
-| TC18 | AC2.5 | integration | test_removing_perspective_task_drops_head_and_loss | tests/integration/test_detector_train.py | planned |
+| TC18 | AC2.5 | integration | test_removing_perspective_task_drops_head_and_loss | tests/integration/test_detector_train.py | green |
 | TC19 | AC3.1 | integration | test_multiview_sample_keys_and_shapes | tests/integration/test_nuscenes_multiview.py | green |
 | TC20 | AC3.2 | unit | test_projection_known_answer_after_resize_and_crop | tests/unit/test_geometry.py | green |
 | TC21 | AC3.2 | unit | test_projection_uses_camera_time_ego_pose | tests/unit/test_geometry.py | green |
@@ -35,9 +35,9 @@ Markers: as in spec 2 (`integration`, `mps`, `slow`, `network`). IDs restart at 
 | TC27 | AC4.1 | unit | test_detector_output_shapes_per_layer | tests/unit/test_detr_head.py | green |
 | TC28 | AC4.1 | unit | test_box_encode_decode_round_trip | tests/unit/test_boxes.py | green |
 | TC29 | AC4.1 | unit | test_deformable_sampling_known_values_and_masking | tests/unit/test_deformable.py | green |
-| TC30 | AC4.2 | unit | test_total_is_weighted_bev_plus_perspective_and_logged | tests/unit/test_detect_3d.py | planned |
+| TC30 | AC4.2 | unit | test_total_is_weighted_bev_plus_perspective_and_logged | tests/unit/test_perspective_task.py | green |
 | TC31 | AC4.2 | unit | test_hungarian_known_assignment_and_masked_velocity | tests/unit/test_matcher.py | green |
-| TC32 | AC4.3 | unit | test_perspective_gradients_reach_encoder_only_if_trainable | tests/unit/test_perspective.py | planned |
+| TC32 | AC4.3 | unit | test_perspective_gradients_reach_encoder_only_if_trainable | tests/unit/test_perspective_task.py | green |
 | TC33 | AC4.3 | unit | test_perspective_targets_known_box_and_focal_scaling | tests/unit/test_perspective.py | green |
 | TC34 | AC4.4 | unit | test_empty_sample_loss_is_finite | tests/unit/test_detect_3d.py | green |
 | TC35 | AC4.5 | unit | test_warp_aligns_static_object_under_ego_motion | tests/unit/test_temporal.py | planned |

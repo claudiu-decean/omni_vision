@@ -33,6 +33,7 @@ TINY = [
     "model.bev_encoder.bev_size=[12,12]",
     f"model.bev_encoder.pc_range={RANGE}",
     "tasks.detect_3d.num_classes=3",
+    "tasks.perspective.num_classes=3",
     "tasks.detect_3d.head.num_queries=12",
     "tasks.detect_3d.head.num_layers=2",
     "tasks.detect_3d.head.num_heads=4",
@@ -136,10 +137,20 @@ def test_a_monitor_that_is_never_logged_stops_before_training(tmp_path: Path, mo
         _train(tmp_path, *BEVFORMER, f"trainer.monitor={monitor}")
 
 
-@pytest.mark.parametrize("monitor", ["val/loss", "train/detect_3d/loss", "lr", "null"])
+@pytest.mark.parametrize(
+    "monitor", ["val/loss", "train/detect_3d/loss", "lr", "null", "step", "epoch"]
+)
 def test_other_monitors_can_be_used(tmp_path: Path, monitor: str) -> None:
     small = ["data.num_train=2", "trainer.max_epochs=1", "trainer.monitor_mode=min"]
     assert _train(tmp_path, *BEVFORMER, *small, f"trainer.monitor={monitor}")[1].global_step == 1
+
+
+@pytest.mark.parametrize(
+    "unused", ["+trainer.limit_val_batches=0", "+trainer.enable_checkpointing=false"]
+)
+def test_a_monitor_that_is_not_used_does_not_matter(tmp_path: Path, unused: str) -> None:
+    small = ["data.num_train=2", "trainer.max_epochs=1", "trainer.monitor=NDS"]
+    assert _train(tmp_path, *BEVFORMER, *small, unused)[1].global_step == 1
 
 
 def _score(rank: int, folder: str) -> None:
@@ -195,10 +206,18 @@ def test_the_detector_trains_on_several_processes(tmp_path: Path) -> None:
     assert ckpt["global_step"] == 2  # 8 samples, 2 processes with 2 each
 
 
+def test_removing_perspective_task_drops_head_and_loss(tmp_path: Path) -> None:  # TC18
+    small = ["data.num_train=2", "trainer.max_epochs=1"]
+    for changes, present in (([], True), (["~tasks.perspective"], False)):
+        module, trainer, _ = _train(tmp_path / str(present), *BEVFORMER, *small, *changes)
+        names = [*module.state_dict(), *trainer.callback_metrics]
+        assert any("perspective" in name for name in names) is present
+
+
 def test_the_experiment_is_a_detector_for_six_cameras() -> None:
     cfg = compose(["experiment=bevformer_v2", "model.encoders.image.pretrained=false"])
     validate(cfg)
-    assert set(cfg.tasks) == {"detect_3d"}
+    assert set(cfg.tasks) == {"detect_3d", "perspective"}
     assert not cfg.teachers
     assert cfg.data.name == "nuscenes_multiview"
     encoder = cfg.model.bev_encoder

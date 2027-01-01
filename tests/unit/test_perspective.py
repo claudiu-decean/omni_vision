@@ -42,7 +42,7 @@ def _points(stride: int, level: int = 0) -> tuple[Tensor, Tensor, Tensor]:
     rows, cols = torch.meshgrid(
         torch.arange(SIZE[0] // stride), torch.arange(SIZE[1] // stride), indexing="ij"
     )
-    points = (torch.stack([cols, rows], -1).flatten(0, 1) + 0.5) * stride
+    points = (torch.stack([cols, rows], -1).flatten(0, 1) + 0.5) * stride - 0.5
     return points, torch.full((len(points),), stride), torch.full((len(points),), level)
 
 
@@ -87,13 +87,14 @@ def test_a_box_that_looks_the_same_has_the_same_target_in_every_camera() -> None
         assert torch.allclose(getattr(side, name), getattr(front, name), atol=1e-3), name
 
 
-def test_each_camera_has_only_the_boxes_whose_center_it_sees() -> None:
+def test_each_camera_has_only_the_boxes_it_sees() -> None:
     ahead, behind, left, above = _box(10, 0), _box(-10, 0), _box(5, 20), _box(5, 0, 20)
     below, too_close = _box(5, 0, -20), _box(0.05, 0)
     boxes = torch.cat([ahead, behind, left, above, below, too_close])
     front, back = _seen(boxes, _camera(), _camera(math.pi))
     assert front.labels.tolist() == [5]
     assert back.labels.tolist() == [6]
+    assert _seen(_box(0.3, 0), _camera())[0].labels.tolist() == [5]
     (none,) = _seen(torch.zeros(0, 9), _camera())
     assert none.labels.shape == (0,)
     assert none.boxes.shape == (0, 8)
@@ -106,6 +107,8 @@ def test_the_extent_reaches_to_the_farthest_side_of_the_2d_box() -> None:
     # u = -25, and the right side, whose far end is 12 m away, is at 100 - 800 / 12.
     (edge,) = _seen(_box(10, 9), _camera())
     assert float(edge.extents[0]) == pytest.approx(90 - 800 / 12, abs=1e-4)
+    (edge,) = _seen(_box(10, -9), _camera())  # the same at the right edge
+    assert float(edge.extents[0]) == pytest.approx(90 - 800 / 12, abs=1e-4)
     # The back of this box is behind the camera.
     assert float(_seen(_box(1, 0), _camera())[0].extents[0]) == 200.0
 
@@ -115,16 +118,25 @@ def test_points_near_the_center_learn_the_box() -> None:
     points, strides, levels = _points(10)
     got = assign_points(camera, points, strides, levels, [48.0])
     hits = points[got.labels != BACKGROUND]
-    # Cell centers closer than 15 px in both directions.
-    assert {tuple(p) for p in hits.tolist()} == {(x, y) for x in (45.0, 55.0) for y in (35.0, 45.0)}
-    at = int(((points == torch.tensor([45.0, 35.0])).all(-1)).nonzero())
+    # Cell centers closer than 15 px in both directions, also diagonally.
+    near = {(x, y) for x in (44.5, 54.5, 64.5) for y in (34.5, 44.5, 54.5)}
+    assert {tuple(p) for p in hits.tolist()} == near
+    at = int(((points == torch.tensor([44.5, 34.5])).all(-1)).nonzero())
     assert int(got.labels[at]) == 5
-    assert got.boxes[at, :2].tolist() == pytest.approx([0.5, 0.5], abs=1e-5)
+    assert got.boxes[at, :2].tolist() == pytest.approx([0.55, 0.55], abs=1e-5)
     assert torch.equal(got.boxes[at, 2:], camera.boxes[0])
-    assert float(got.centerness[at]) == pytest.approx(math.exp(-2.5 * 0.5), abs=1e-5)
+    assert float(got.centerness[at]) == pytest.approx(math.exp(-2.5 * 0.55), abs=1e-5)
     empty = got.labels == BACKGROUND
     assert not got.boxes[empty].any()
     assert not got.centerness[empty].any()
+
+
+def test_a_visible_box_can_have_its_center_outside_the_image() -> None:
+    (camera,) = _seen(torch.cat([_box(10, 10.5), _box(10, 15)]), _camera())
+    assert camera.labels.tolist() == [5]  # at u = -5; no part of the other one is visible
+    points, strides, levels = _points(10)
+    got = assign_points(camera, points, strides, levels, [48.0])
+    assert {float(x) for x in points[got.labels == 5][:, 0]} == {4.5}
 
 
 def test_the_size_of_a_box_decides_its_level() -> None:

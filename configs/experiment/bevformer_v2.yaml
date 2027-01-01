@@ -4,6 +4,7 @@
 # Use the scene split of that backbone: data.val_split=last for one from experiment=poc_distill.
 defaults:
   - /tasks@tasks.detect_3d: detect_3d
+  - /tasks@tasks.perspective: perspective  # trains the backbone directly; ~tasks.perspective
   - override /tasks@tasks.distill_dinov3: null
   - override /tasks@tasks.distill_siglip2: null
   - override /teachers@teachers.dinov3: null

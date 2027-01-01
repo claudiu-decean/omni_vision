@@ -103,7 +103,7 @@ def _check_data(cfg: Mapping[str, Any]) -> None:
 def _try_detectors(cfg: Mapping[str, Any], model: OmniModel) -> None:
     """Run the tasks that learn from labeled boxes on one sample of the training data."""
     tasks = {name: cast(Task, task) for name, task in model.tasks.items()}
-    tasks = {name: task for name, task in tasks.items() if task.reads_bev}
+    tasks = {name: task for name, task in tasks.items() if task.reads_bev or task.reads_levels}
     if not tasks:
         return
     if distilled := [name for name, task in model.tasks.items() if cast(Task, task).teacher]:
