@@ -56,7 +56,7 @@ train-pipeline: ## Train several stages, e.g. make train-pipeline ARGS="pipeline
 cache-teachers: ## Precompute teacher features, e.g. ARGS="experiment=poc_distill teacher_provider.cache_dir=cache/mini"
 	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.cache_teachers $(ARGS)
 
-eval: ## Compare a checkpoint with its teachers, e.g. make eval ARGS="ckpt=path/to/best.ckpt"
+eval: ## Compare a checkpoint with its teachers, or a detector with the labels, e.g. make eval ARGS="ckpt=path/to/best.ckpt"
 	PYTORCH_ENABLE_MPS_FALLBACK=1 $(RUN) python -m omni_vision.cli.eval $(ARGS)
 
 export: ## Export a checkpoint, e.g. make export ARGS="ckpt=path/to/last.ckpt format=onnx"

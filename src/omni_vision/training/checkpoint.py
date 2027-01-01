@@ -29,6 +29,7 @@ class LoadedStudent:
     model: OmniModel  # in eval mode, on the CPU
     cfg: dict[str, Any]  # the resolved training config
     teacher_dims: dict[str, int]
+    data_history: list[dict[str, Any]]  # the data of all runs that led to it
 
 
 def read_checkpoint(path: str | Path) -> dict[str, Any]:
@@ -158,4 +159,4 @@ def load_student(path: str | Path, weights: Weights = "auto") -> LoadedStudent:
     dims = dict(ckpt[TEACHER_DIMS])
     model = build_model(without_pretrained(cfg["model"]), cfg["tasks"], dims)
     model.load_state_dict(student_weights(ckpt, path, weights))
-    return LoadedStudent(model.eval(), cfg, dims)
+    return LoadedStudent(model.eval(), cfg, dims, data_history(ckpt))

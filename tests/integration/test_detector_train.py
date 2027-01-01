@@ -221,6 +221,13 @@ def test_removing_perspective_task_drops_head_and_loss(tmp_path: Path) -> None: 
     [
         (["~tasks.perspective"], [], r"no weights for tasks\.perspective.*: ~tasks\.perspective"),
         ([], ["data.history=[-1]"], r"no weights for temporal.*: data\.history=\[\]"),
+        (
+            ["~tasks.perspective"],
+            ["data.history=[-1]"],
+            r"tasks\.perspective, temporal.*: ~tasks\.perspective data\.history=\[\]",
+        ),
+        (["data.history=[-1]"], ["data.history=[-2]"], r"data\.history=\[-1\].*has \[-2\]"),
+        ([], ["model.loss_weighting=uncertainty"], r"no weights for model\.loss_weighting"),
         ([], ["~tasks.perspective"], r"trained with tasks\.perspective.*does not have"),
     ],
 )

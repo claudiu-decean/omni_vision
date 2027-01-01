@@ -80,6 +80,19 @@ def _validate_init(cfg: DictConfig) -> None:
         raise ConfigError(f"init.ckpt: checkpoint not found: {init['ckpt']}")
 
 
+def _validate_history(cfg: DictConfig) -> None:
+    """The model must fuse the earlier frames that the data loads, no more and no others."""
+    if "history" not in cfg.get("data", {}) or not cfg.model.get("bev_encoder"):
+        return
+    temporal = cfg.model.get("temporal") or {}
+    loaded, fused = list(cfg.data.history or []), list(temporal.get("history") or [])
+    if sorted(loaded) != sorted(fused):
+        raise ConfigError(
+            f"data.history is {loaded}, but model.temporal.history is {fused}; they must be the "
+            "same. Without model.temporal, set data.history=[]"
+        )
+
+
 def validate(cfg: DictConfig) -> None:
     """Cross-field checks Hydra cannot express. Raises ConfigError."""
     if cfg.get("freeze") is not None:
@@ -92,6 +105,7 @@ def validate(cfg: DictConfig) -> None:
                     f"{group}.{key} is {node!r}, not a component config. To pick an option "
                     f"from the {group} group, use `{group}@{group}.{key}={node}`."
                 )
+    _validate_history(cfg)
     teachers = sorted(cfg.get("teachers", {}))
     for key, task in cfg.get("tasks", {}).items():
         if "teacher" in task and task.teacher not in teachers:
