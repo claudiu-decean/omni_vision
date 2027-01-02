@@ -111,6 +111,7 @@ def train(
         module.data_history = init_modules(
             module.model, init["ckpt"], init["modules"], init["weights"], plain["data"]
         )
+        module.model.invalidate_frozen_cache()
         warn_about_leaks(module.data_history, plain)
     warn_about_frozen_encoder(module.model)
     maybe_compile(module.model, enabled=device.compile)

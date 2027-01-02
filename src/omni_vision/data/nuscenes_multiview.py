@@ -117,6 +117,7 @@ class NuScenesMultiviewDataset(Dataset[dict[str, Any]]):
         self.num_classes = len(DETECTION_CLASSES)
         self.cameras = tuple(cameras)
         self.size = (int(image_size[0]), int(image_size[1]))
+        self._image_matrices: dict[tuple[int, int], Tensor] = {}
         self.transform = build_multiview_transform(self.size, augment=augment and split == "train")
         self.tables = NuScenesTables(root, version, val_split, val_scenes)
         self.frames = self._list_frames(split)
@@ -221,7 +222,11 @@ class NuScenesMultiviewDataset(Dataset[dict[str, Any]]):
         for view in frame.views:
             with Image.open(view.path) as img:
                 images.append(self.transform(img.convert("RGB")))
-                pixels = eval_image_matrix((img.height, img.width), self.size)
+                hw = (img.height, img.width)
+                pixels = self._image_matrices.get(hw)
+                if pixels is None:
+                    pixels = eval_image_matrix(hw, self.size)
+                    self._image_matrices[hw] = pixels
             matrices.append((pixels @ view.ego2img).float())
         return torch.stack(images), torch.stack(matrices)
 

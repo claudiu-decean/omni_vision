@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any, Self, cast
@@ -68,6 +69,44 @@ class OmniModel(nn.Module):
         self.bev_encoder, self.temporal = bev_encoder, temporal
         self.history = history  # the number of earlier frames that temporal was built for
         self._frozen: tuple[str, ...] = ()
+        self._fp16_encoder: tuple[torch.device, nn.Module] | None = None
+
+    def _image_encoder_frozen(self) -> bool:
+        return "encoders.image" in self._frozen or "encoders" in self._frozen
+
+    def _encode_image(self, image: Tensor) -> Any:
+        if not self._image_encoder_frozen():
+            return self.encoders[IMAGE](image)
+        with torch.no_grad():
+            if (
+                image.device.type == "mps"
+                and image.dtype == torch.float32
+                and not torch.compiler.is_compiling()
+                and not bool(torch.jit.is_tracing())  # type: ignore[attr-defined,no-untyped-call]
+            ):
+                cached = self._fp16_encoder
+                if cached is None or cached[0] != image.device:
+                    half_enc = copy.deepcopy(self.encoders[IMAGE]).eval()
+                    half_enc = half_enc.to(device=image.device, dtype=torch.float16)
+                    self._fp16_encoder = (image.device, half_enc)
+                    cached = self._fp16_encoder
+                out = cached[1](image.to(torch.float16))
+                if isinstance(out, (list, tuple)):
+                    return [t.float() for t in out]
+                return out.float()
+            return self.encoders[IMAGE](image)
+
+    def _apply(self, fn: Any, recurse: bool = True) -> Self:
+        self._fp16_encoder = None
+        return cast(Self, super()._apply(fn, recurse=recurse))  # type: ignore[no-untyped-call]
+
+    def _load_from_state_dict(self, *args: Any, **kwargs: Any) -> None:
+        self._fp16_encoder = None
+        super()._load_from_state_dict(*args, **kwargs)
+
+    def invalidate_frozen_cache(self) -> None:
+        """Drop the cached fp16 copy of a frozen image encoder after in-place weight loads."""
+        self._fp16_encoder = None
 
     def freeze(self, names: Sequence[str]) -> None:
         """Keep the modules at ``names`` fixed: no gradients, and always in eval mode.
@@ -80,6 +119,7 @@ class OmniModel(nn.Module):
         for module in select_modules(self, names, key="freeze").values():
             module.requires_grad_(False)
         self._frozen = tuple(names)
+        self._fp16_encoder = None
         self.train(self.training)
 
     def train(self, mode: bool = True) -> Self:
@@ -105,7 +145,7 @@ class OmniModel(nn.Module):
                 "the model has no bev_encoder, so it needs images [B,3,H,W], "
                 f"got {list(image.shape)}"
             )
-        f: Features = self.neck(self.encoders[IMAGE](image))
+        f: Features = self.neck(self._encode_image(image))
         extra = {
             m: enc(inputs[m]) for m, enc in self.encoders.items() if m != IMAGE and m in inputs
         }
@@ -154,7 +194,7 @@ class OmniModel(nn.Module):
     def _frame_features(self, image: Tensor, ego2img: Tensor) -> Features:
         """Features of one frame: images ``[B, N, 3, H, W]`` and cameras ``[B, N, 4, 4]``."""
         h, w = image.shape[-2:]
-        f: Features = self.neck(self.encoders[IMAGE](image.flatten(0, 1)))
+        f: Features = self.neck(self._encode_image(image.flatten(0, 1)))
         f.views = ViewGeometry(ego2img, focal_length(ego2img), (h, w))
         f.bev = cast(nn.Module, self.bev_encoder)(f.levels, f.views)
         return f

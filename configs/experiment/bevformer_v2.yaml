@@ -24,9 +24,9 @@ optim:  # the learning rates are those of BEVFormer, for 8 samples per step
   warmup_steps: 60  # of about 970 on nuScenes-mini; use 500 for the full dataset
 trainer:
   max_epochs: 24
-  # Times data.batch_size (1), this is the samples per step. Resume an older run with the value it
-  # was started with (1) and its optim.warmup_steps, or its learning rate drops to the minimum.
-  accumulate_grad_batches: 8
+  # Times data.batch_size (2), this is the samples per step (8). Resume an older run with the
+  # value it was started with and its optim.warmup_steps, or its learning rate drops to the min.
+  accumulate_grad_batches: 4
   gradient_clip_val: 35.0
   monitor: val/detect_3d/NDS  # best.ckpt has the highest nuScenes detection score
   monitor_mode: max

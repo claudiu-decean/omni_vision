@@ -15,7 +15,7 @@ from omni_vision.components import build
 from omni_vision.core.errors import ConfigError
 from omni_vision.core.types import LIST_KEYS, Batch
 
-LOADER_KEYS = ("batch_size", "num_workers")
+LOADER_KEYS = ("batch_size", "val_batch_size", "num_workers")
 
 
 def collate(samples: Sequence[Mapping[str, Any]]) -> Batch:
@@ -39,9 +39,13 @@ class OmniDataModule(LightningDataModule):
         plain = OmegaConf.to_container(cfg, resolve=True) if isinstance(cfg, DictConfig) else cfg
         self.cfg: dict[str, Any] = dict(plain)  # type: ignore[arg-type]
         self.batch_size = int(batch_size or self.cfg.get("batch_size", 8))
+        raw_val_bs = self.cfg.get("val_batch_size")
+        self.val_batch_size = int(raw_val_bs) if raw_val_bs is not None else self.batch_size
         self.num_workers = int(self.cfg.get("num_workers", 0))
         if self.batch_size < 1:
             raise ConfigError(f"data.batch_size must be >= 1, got {self.batch_size}")
+        if self.val_batch_size < 1:
+            raise ConfigError(f"data.val_batch_size must be >= 1, got {self.val_batch_size}")
         self.seed, self.cache = seed, cache
         self.datasets: dict[str, Dataset[Any]] = {}
 
@@ -54,10 +58,12 @@ class OmniDataModule(LightningDataModule):
         if not self.datasets:
             self.datasets = {split: self._dataset(split) for split in ("train", "val")}
 
-    def loader(self, ds: Dataset[Any], shuffle: bool = False) -> DataLoader[Batch]:
+    def loader(
+        self, ds: Dataset[Any], shuffle: bool = False, batch_size: int | None = None
+    ) -> DataLoader[Batch]:
         return DataLoader(
             ds,
-            batch_size=self.batch_size,
+            batch_size=self.batch_size if batch_size is None else batch_size,
             shuffle=shuffle,
             num_workers=self.num_workers,
             collate_fn=collate,
@@ -67,7 +73,7 @@ class OmniDataModule(LightningDataModule):
         )
 
     def train_dataloader(self) -> DataLoader[Batch]:
-        return self.loader(self.datasets["train"], shuffle=True)
+        return self.loader(self.datasets["train"], shuffle=True, batch_size=self.batch_size)
 
     def val_dataloader(self) -> DataLoader[Batch]:
-        return self.loader(self.datasets["val"])
+        return self.loader(self.datasets["val"], batch_size=self.val_batch_size)

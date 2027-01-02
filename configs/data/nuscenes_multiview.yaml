@@ -8,5 +8,6 @@ val_scenes: 2
 image_size: [448, 800]  # H, W
 history: [-1]  # earlier keyframes, 0.5 s apart; [] for a single frame
 augment: true  # colors only
-batch_size: 1
-num_workers: 4
+batch_size: 2
+val_batch_size: 4
+num_workers: 2

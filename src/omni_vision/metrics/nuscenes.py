@@ -77,11 +77,6 @@ class NuScenesDetection(Metric):
             # Not used by any sample of another process.
             sample = self.samples * processes + rank
             self.samples += 1
-            if not found["scores"].isfinite().all():
-                raise ValueError(
-                    "the scores of the detections are not finite. If this happens in "
-                    "training, try a lower optim.lr or trainer.precision=32-true"
-                )
             boxes = found["boxes"].detach()
             columns = [found["labels"], found["scores"].detach()]
             self.detections.append(_rows(sample, columns, boxes))
@@ -89,6 +84,11 @@ class NuScenesDetection(Metric):
 
     def compute(self) -> dict[str, Tensor]:
         found, truth = _array(self.detections, 3), _array(self.targets, 2)
+        if not np.isfinite(found[:, 2]).all():
+            raise ValueError(
+                "the scores of the detections are not finite. If this happens in "
+                "training, try a lower optim.lr or trainer.precision=32-true"
+            )
         precisions: dict[str, float] = {}
         errors: dict[str, list[float]] = {name: [] for name in ERRORS}
         for label, name in enumerate(DETECTION_CLASSES):

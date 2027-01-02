@@ -141,3 +141,19 @@ def test_resume_needs_the_same_frozen_modules(tiny_overrides: list[str], tmp_pat
     with pytest.raises(ConfigError, match=r"freeze=\[neck, tasks\.distill_dinov3\].*init\.ckpt"):
         resume("[tasks.distill_siglip2,neck]")
     assert resume("[neck,tasks.distill_dinov3]").global_step == 2  # the order does not matter
+
+
+def test_invalidate_frozen_cache_clears_fp16_copy_and_keeps_state_dict_fp32(
+    tiny_overrides: list[str],
+) -> None:
+    model = _module(tiny_overrides, "freeze=[encoders.image]").model
+    before = set(model.state_dict())
+    model._fp16_encoder = (torch.device("cpu"), model.encoders["image"])
+    assert set(model.state_dict()) == before
+    assert all(
+        v.dtype == torch.float32
+        for k, v in model.state_dict().items()
+        if k.startswith(ENCODER) and v.is_floating_point()
+    )
+    model.invalidate_frozen_cache()
+    assert model._fp16_encoder is None

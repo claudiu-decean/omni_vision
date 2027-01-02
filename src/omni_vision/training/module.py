@@ -108,7 +108,9 @@ class OmniLightningModule(pl.LightningModule):
 
     def training_step(self, batch: Batch, batch_idx: int) -> Tensor:
         total, logs = self.compute_losses(batch, "train")
-        if not torch.isfinite(total):
+        accum = max(1, int(getattr(self.trainer, "accumulate_grad_batches", 1)))
+        is_step_boundary = (batch_idx + 1) % accum == 0
+        if is_step_boundary and not torch.isfinite(total):
             bad = sorted(k for k, v in logs.items() if not torch.isfinite(v))
             raise FloatingPointError(
                 f"training loss is not finite at step {self.global_step}: {', '.join(bad)}. "
@@ -121,9 +123,10 @@ class OmniLightningModule(pl.LightningModule):
         if self._t_last is not None:
             self.log("throughput_img_s", bs / max(now - self._t_last, 1e-9), batch_size=bs)
         self._t_last = now
-        mem = mem_gb(self.device)
-        if mem is not None:
-            self.log("mem_gb", mem, batch_size=bs)
+        if is_step_boundary:
+            mem = mem_gb(self.device)
+            if mem is not None:
+                self.log("mem_gb", mem, batch_size=bs)
         return total
 
     def on_train_epoch_start(self) -> None:

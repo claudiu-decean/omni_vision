@@ -61,6 +61,19 @@ def test_datamodule_batch_size_override() -> None:
 def test_datamodule_rejects_bad_config() -> None:
     with pytest.raises(ConfigError, match="batch_size"):
         OmniDataModule({**CFG, "batch_size": 0})
+    with pytest.raises(ConfigError, match="val_batch_size"):
+        OmniDataModule({**CFG, "val_batch_size": 0})
+
+
+def test_datamodule_val_batch_size() -> None:
+    dm_default = OmniDataModule(CFG, seed=0)
+    assert dm_default.val_batch_size == 4
+
+    dm = OmniDataModule({**CFG, "val_batch_size": 2}, seed=0)
+    dm.setup("fit")
+    assert dm.batch_size == 4
+    assert dm.val_batch_size == 2
+    assert [b["image"].shape[0] for b in dm.val_dataloader()] == [2, 1]
 
 
 def test_collate_keeps_box_lists_of_different_lengths() -> None:
