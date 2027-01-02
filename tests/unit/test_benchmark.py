@@ -132,20 +132,46 @@ def test_config_validation_rejects_invalid_options(override: str) -> None:  # TC
         benchmark(compose(["ckpt=missing.ckpt", override], config_name="benchmark"))
 
 
-def test_detector_fp16_coreml_rejected(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:  # TC3
-    from tests.integration.test_export_detector import _checkpoint
+def test_detector_fp16_coreml_rejected(monkeypatch: pytest.MonkeyPatch) -> None:  # TC3
+    from types import SimpleNamespace
 
     monkeypatch.setattr("sys.platform", "darwin")
-    ckpt = _checkpoint(tmp_path / "detector.ckpt", "ipm", "[]")
+    monkeypatch.setattr(
+        "omni_vision.cli.benchmark.load_student",
+        lambda _p: SimpleNamespace(model=SimpleNamespace(bev_encoder=object()), cfg={"data": {}}),
+    )
     with pytest.raises(ConfigError, match="fp32"):
         benchmark(
             compose(
-                [f"ckpt='{ckpt}'", "runtimes=[coreml]", "precision=fp16"],
+                ["ckpt=dummy.ckpt", "runtimes=[coreml]", "precision=fp16"],
                 config_name="benchmark",
             )
         )
+
+
+@pytest.mark.parametrize("kind", ["missing_onnx", "dir_onnx", "missing_coreml", "file_coreml"])
+def test_invalid_artifact_paths_fail_early(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:  # TC3
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr(
+        "omni_vision.cli.benchmark.load_student",
+        lambda _p: (_ for _ in ()).throw(AssertionError("load_student should not be called")),
+    )
+    if kind == "missing_onnx":
+        overrides = ["runtimes=[onnx]", f"onnx_path='{tmp_path / 'nope.onnx'}'"]
+    elif kind == "dir_onnx":
+        d = tmp_path / "dir.onnx"
+        d.mkdir()
+        overrides = ["runtimes=[onnx]", f"onnx_path='{d}'"]
+    elif kind == "missing_coreml":
+        overrides = ["runtimes=[coreml]", f"coreml_path='{tmp_path / 'nope.mlpackage'}'"]
+    else:
+        f = tmp_path / "wrong.onnx"
+        f.write_bytes(b"x")
+        overrides = ["runtimes=[coreml]", f"coreml_path='{f}'"]
+    with pytest.raises(ConfigError):
+        benchmark(compose(["ckpt=dummy.ckpt", *overrides], config_name="benchmark"))
 
 
 def test_coreml_rejected_on_non_macos(monkeypatch: pytest.MonkeyPatch) -> None:  # TC4

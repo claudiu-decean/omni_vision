@@ -55,6 +55,19 @@ def _parse_runtimes(raw_runtimes: Any) -> list[str]:
     return runtimes
 
 
+def _validate_artifact_paths(cfg: DictConfig, runtimes: list[str]) -> None:
+    if "onnx" in runtimes and cfg.onnx_path is not None:
+        onnx_path = Path(cfg.onnx_path)
+        if not onnx_path.is_file():
+            raise ConfigError(f"onnx_path must be an existing file: {onnx_path}")
+    if "coreml" in runtimes and cfg.coreml_path is not None:
+        coreml_path = Path(cfg.coreml_path)
+        if not coreml_path.is_dir():
+            raise ConfigError(
+                f"coreml_path must be an existing .mlpackage directory: {coreml_path}"
+            )
+
+
 def _validate_cfg(cfg: DictConfig) -> list[str]:
     runtimes = _parse_runtimes(cfg.runtimes)
     if cfg.device != "cpu":
@@ -73,6 +86,7 @@ def _validate_cfg(cfg: DictConfig) -> list[str]:
         raise RuntimeError(
             "CoreML benchmark needs macOS; remove coreml from runtimes on this machine"
         )
+    _validate_artifact_paths(cfg, runtimes)
     return runtimes
 
 
@@ -137,10 +151,7 @@ def _resolve_onnx_path(
     cfg: DictConfig, student: LoadedStudent, wrapper: ExportWrapper, out_dir: Path
 ) -> Path:
     if cfg.onnx_path is not None:
-        path = Path(cfg.onnx_path)
-        if not path.is_file():
-            raise ConfigError(f"onnx_path does not exist: {path}")
-        return path
+        return Path(cfg.onnx_path)
     examples = [example_inputs(student, seed) for seed in (0, 1, 2)]
     path = out_dir / f"{cfg.name}.onnx"
     export_onnx(wrapper, examples, path)
@@ -156,10 +167,7 @@ def _resolve_coreml_path(
     detector: bool,
 ) -> Path:
     if cfg.coreml_path is not None:
-        path = Path(cfg.coreml_path)
-        if not path.exists():
-            raise ConfigError(f"coreml_path does not exist: {path}")
-        return path
+        return Path(cfg.coreml_path)
     examples = [example_inputs(student, seed) for seed in (0, 1, 2)]
     path = out_dir / f"{cfg.name}.mlpackage"
     fp16 = not detector and cfg.precision != "fp32"
@@ -196,8 +204,11 @@ def _run_runtime(
         )
     if runtime == "coreml":
         path = _resolve_coreml_path(cfg, student, wrapper, out_dir, detector=detector)
+        suffix = ", fp32" if cfg.coreml_path is None else ""
         note = (
-            f"static_shapes=True (all_cells={total_cells}, fp32)" if total_cells is not None else ""
+            f"static_shapes=True (all_cells={total_cells}{suffix})"
+            if total_cells is not None
+            else ""
         )
         return benchmark_coreml(
             path,

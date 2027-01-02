@@ -7,7 +7,7 @@
 - **Issue:** https://github.com/claudiu-decean/omni_vision/issues/98
 - **Branch:** `feat/98-benchmark-export-cpu`
 - **Worktree:** `../omni_vision.worktrees/benchmark-export-cpu`
-- **PR:** TBD
+- **PR:** https://github.com/claudiu-decean/omni_vision/pull/99
 
 ## Gate log
 | Date | Phase | Result | Evidence |
@@ -19,7 +19,7 @@
 | 2027-01-02 | Build / Self-verify | green | `make lint typecheck test`: ruff/format/mypy clean, 969 passed, 99.18% coverage |
 
 ## TC12: `bevformer_v2_small` CPU runtime results
-- **Checkpoint:** `/Users/claudiudecean/work/repos/omni_vision/outputs/full_frozen/checkpoints/best.ckpt`
+- **Checkpoint:** `outputs/full_frozen/checkpoints/best.ckpt`
 - **Inputs:** `image: [2, 6, 3, 448, 800]`, `ego2img: [2, 6, 4, 4]`, `ego_motion: [1, 4, 4]`, `history_valid: [1]` (`seed=0`, `seen_cells_per_camera=484`)
 - **Environment:** `macOS-27.3.1-arm64-arm-64bit`, Apple M6 (12 logical CPUs), `torch 2.16.0`, `onnxruntime 1.32.0`, `coremltools 9.0`
 - **Protocol:** Main run `warmup=3, runs=15`; ORT thread sweep `warmup=2, runs=10` reusing `bevformer_v2.onnx`

@@ -10,7 +10,7 @@ Spec 81 made detectors (`bevformer_v2`, `ipm`) and distilled students exportable
 ## Goals
 - `make benchmark ARGS="ckpt=<path>"` (`python -m omni_vision.cli.benchmark`) benchmarks any exportable checkpoint on CPU across ONNX Runtime and CoreML (and optionally PyTorch CPU), exporting missing formats or reusing existing exported artifacts.
 - Produces reproducible latency statistics (median, mean, std, p95, min, max in ms; FPS), separate load/compile time, artifact size, input shapes, and hardware/runtime metadata in both a console summary table and `benchmark.json`.
-- Measure and record real CPU runtimes for trained `bevformer_v2` (`/Users/claudiudecean/work/repos/omni_vision/outputs/full_frozen/checkpoints/best.ckpt`, `448×800`, 6 cameras, `history=[-1]`).
+- Measure and record real CPU runtimes for trained `bevformer_v2` (`outputs/full_frozen/checkpoints/best.ckpt`, `448×800`, 6 cameras, `history=[-1]`).
 
 ## Non-goals
 - GPU, MPS, or Neural Engine benchmarking (CPU only for this spec; `device: cpu`).
@@ -32,7 +32,7 @@ As a deployment engineer, I want one reproducible command to measure CPU latency
 As an ML engineer, I want verified CPU runtime numbers for our trained `bevformer_v2` detector on Apple M6, so that I know the real ONNX vs CoreML CPU cost before optimizing.
 
 **Acceptance criteria**
-- AC2.1: Full-size trained `bevformer_v2_small` checkpoint (`/Users/claudiudecean/work/repos/omni_vision/outputs/full_frozen/checkpoints/best.ckpt`) is benchmarked on Apple M6 CPU for ONNX (`CPUExecutionProvider`), CoreML (`CPU_ONLY`), and PyTorch CPU, with results, input shapes, seen-cell count `L`, and system-load notes recorded in `status.md`.
+- AC2.1: Full-size trained `bevformer_v2_small` checkpoint (`outputs/full_frozen/checkpoints/best.ckpt`) is benchmarked on Apple M6 CPU for ONNX (`CPUExecutionProvider`), CoreML (`CPU_ONLY`), and PyTorch CPU, with results, input shapes, seen-cell count `L`, and system-load notes recorded in `status.md`.
 
 ## Non-functional requirements
 | Area | Requirement |
@@ -46,5 +46,5 @@ As an ML engineer, I want verified CPU runtime numbers for our trained `bevforme
 | # | Question | Recommendation | Owner |
 |---|---|---|---|
 | Q1 | (Resolved 2027-01-02) Default `runtimes` in `configs/benchmark.yaml` | `[onnx, coreml]`; pass `runtimes=[onnx,coreml,pytorch]` for the PyTorch baseline (`coreml` raises `RuntimeError` on non-macOS like `cli.export`) | @claudiu-decean |
-| Q2 | (Resolved 2027-01-02) Which `bevformer_v2` variants to record in TC12 | `bevformer_v2_small` (`T=2`, `448×800`, `/Users/claudiudecean/work/repos/omni_vision/outputs/full_frozen/checkpoints/best.ckpt`) | @claudiu-decean |
+| Q2 | (Resolved 2027-01-02) Which `bevformer_v2` variants to record in TC12 | `bevformer_v2_small` (`T=2`, `448×800`, `outputs/full_frozen/checkpoints/best.ckpt`) | @claudiu-decean |
 | Q3 | (Resolved 2027-01-02) Include ORT thread sweep in TC12? | Yes: `threads=1,4,default` reusing the exported ONNX artifact | @claudiu-decean |

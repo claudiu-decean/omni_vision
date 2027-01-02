@@ -17,4 +17,4 @@ IDs restart at TC1 for this spec.
 | TC9 | AC1.1, AC1.3, AC1.4 | integration, macOS | `test_benchmark_detector_coreml_cpu_only` (tiny `bevformer_v2` checkpoint, verifies `CPU_ONLY` and `static_shapes` note) | tests/integration/test_benchmark.py | green |
 | TC10 | AC1.1, AC1.2 | integration | `test_benchmark_student_reuses_exported_onnx` (uses `tiny_ckpt` fixture) | tests/integration/test_benchmark.py | green |
 | TC11 | AC1.1 | integration | `test_benchmark_threads_override_restores_torch_threads` | tests/integration/test_benchmark.py | green |
-| TC12 | AC2.1 | manual | Full-size trained `bevformer_v2_small` (`/Users/claudiudecean/work/repos/omni_vision/outputs/full_frozen/checkpoints/best.ckpt`) benchmarked on Apple M6 CPU for ONNX (`CPUExecutionProvider`), CoreML (`CPU_ONLY`), and PyTorch CPU; results recorded in `status.md` | status.md | green |
+| TC12 | AC2.1 | manual | Full-size trained `bevformer_v2_small` (`outputs/full_frozen/checkpoints/best.ckpt`) benchmarked on Apple M6 CPU for ONNX (`CPUExecutionProvider`), CoreML (`CPU_ONLY`), and PyTorch CPU; results recorded in `status.md` | status.md | green |

@@ -208,6 +208,10 @@ def test_addcmul_exports_to_coreml(tmp_path: Path) -> None:
         def forward(self, x: Tensor, a: Tensor, b: Tensor) -> Tensor:
             return torch.addcmul(x, a, b, value=0.5)
 
+    class AddCMulDefault(nn.Module):
+        def forward(self, x: Tensor, a: Tensor, b: Tensor) -> Tensor:
+            return torch.addcmul(x, a, b)
+
     module = AddCMul().eval()
     inputs = (torch.randn(2, 3), torch.randn(2, 3), torch.randn(2, 3))
     with torch.no_grad():
@@ -217,3 +221,16 @@ def test_addcmul_exports_to_coreml(tmp_path: Path) -> None:
     model = coreml.load(path, "CPU_ONLY")
     got = coreml.predict(model, dict(zip(["x", "a", "b"], inputs, strict=True)), ["out"])
     check_parity(want, got, absolute=1e-5)
+
+    # Default value=1 must preserve integer dtype through torch.export decomposition.
+    int_inputs = (
+        torch.tensor([1, 2, 3], dtype=torch.int32),
+        torch.tensor([4, 5, 6], dtype=torch.int32),
+        torch.tensor([2, 3, 4], dtype=torch.int32),
+    )
+    prog = torch.export.export(AddCMulDefault().eval(), int_inputs).run_decompositions(
+        {torch.ops.aten.addcmul.default: coreml._addcmul}
+    )
+    out_tensor = prog.module()(*int_inputs)
+    assert out_tensor.dtype == torch.int32
+    assert torch.equal(out_tensor, torch.addcmul(*int_inputs))

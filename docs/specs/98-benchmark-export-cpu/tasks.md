@@ -21,7 +21,7 @@ Verify command (all tasks): `make lint typecheck test` (run inside the worktree 
 
 ## T3: Measure `bevformer_v2` CPU runtime and update docs (covers AC2.1)
 - Depends on: T2
-- [x] Run TC12 against `/Users/claudiudecean/work/repos/omni_vision/outputs/full_frozen/checkpoints/best.ckpt` on Apple M6 CPU (ONNX `CPUExecutionProvider`, CoreML `CPU_ONLY`, PyTorch CPU); record input shapes, seen-cell count `L`, load time, latency stats, artifact sizes, and system load average in `status.md`.
+- [x] Run TC12 against `outputs/full_frozen/checkpoints/best.ckpt` on Apple M6 CPU (ONNX `CPUExecutionProvider`, CoreML `CPU_ONLY`, PyTorch CPU); record input shapes, seen-cell count `L`, load time, latency stats, artifact sizes, and system load average in `status.md`.
 - [x] Update `README.md` and `AGENTS.md` briefly with the `make benchmark` command.
 - [x] Run `make lint typecheck test` and self-verify before opening PR.
 

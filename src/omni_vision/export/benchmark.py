@@ -196,7 +196,7 @@ def benchmark_coreml(
     model = coreml.load(path, "CPU_ONLY")
     load_ms = (time.perf_counter() - start) * 1000.0
 
-    keys = [n.replace(".", "_") for n in output_names]
+    keys = [coreml.output_name(n) for n in output_names]
     feed_dict = dict(feeds)
 
     def _run() -> list[Array]:

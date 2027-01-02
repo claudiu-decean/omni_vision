@@ -30,12 +30,12 @@ def _register_operations() -> None:
     register_torch_op(torch_alias=["where.scalarother"], override=True)(ops.where)
 
 
-def _addcmul(self: Tensor, tensor1: Tensor, tensor2: Tensor, value: float = 1.0) -> Tensor:
+def _addcmul(self: Tensor, tensor1: Tensor, tensor2: Tensor, *, value: int | float = 1) -> Tensor:
     # coremltools does not translate aten.addcmul (used by ConvNeXt V2 GlobalResponseNorm).
     return self + value * (tensor1 * tensor2)
 
 
-def _name(output: str) -> str:
+def output_name(output: str) -> str:
     return output.replace(".", "_")  # CoreML names must be identifiers
 
 
@@ -74,7 +74,7 @@ def convert(
             )
             for name, x in zip(input_names, example, strict=True)
         ],
-        outputs=[ct.TensorType(name=_name(n)) for n in output_names],
+        outputs=[ct.TensorType(name=output_name(n)) for n in output_names],
     )
     model.save(str(path))
 
@@ -94,7 +94,7 @@ def predict(
         for name, x in inputs.items()
     }
     raw = model.predict(feed)
-    return {n: raw[_name(n)] for n in output_names}
+    return {n: raw[output_name(n)] for n in output_names}
 
 
 def export_coreml(
