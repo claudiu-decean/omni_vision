@@ -100,7 +100,7 @@ class DeformableAttention(nn.Module):
             # Positions stay in float32 under autocast, where the offsets are in half precision.
             cells = (reference + 0.5) / stride  # the map covers 0 to (w, h)
             offset = offsets[:, :, :, i].float().transpose(1, 2).reshape(b, heads, q, looks, 2)
-            grid = (cells + offset) / torch.tensor([w, h], device=cells.device) * 2 - 1
+            grid = (cells + offset) / cells.new_tensor([w, h]) * 2 - 1
             grid = grid.reshape(b * heads, q, looks, 2)
             sampled = nnf.grid_sample(value.float(), grid, align_corners=False)
             sampled = sampled.to(value.dtype)  # it is kept for the backward pass

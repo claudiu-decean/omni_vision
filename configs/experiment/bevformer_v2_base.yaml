@@ -8,9 +8,14 @@ defaults:
 run_name: bevformer_v2_base
 data:
   image_size: [640, 1600]  # H, W
+  batch_size: 1
+  val_batch_size: 1
+  num_workers: 4
 tasks:
   detect_3d:
     head:
       num_queries: 900
 optim:
   warmup_steps: 500
+trainer:
+  accumulate_grad_batches: 8

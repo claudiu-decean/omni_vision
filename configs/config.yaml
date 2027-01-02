@@ -25,6 +25,8 @@ init:
   weights: auto  # auto: the averaged (EMA) weights if the checkpoint has them | ema | raw
   modules: [encoders.image]
 freeze: []  # modules to keep fixed, e.g. [encoders.image]
+# On MPS, run a frozen encoders.image via a non-registered fp16 copy (no autocast; keeps fp32 copy).
+frozen_encoder_fp16: false
 
 ema_decay: null  # e.g. 0.999: also keep an average of the student's weights and validate on it
 pca_images: 4    # validation samples to draw as teacher/student feature images; 0 turns it off

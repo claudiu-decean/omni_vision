@@ -137,6 +137,7 @@ def init_modules(
         check_cameras(model, names, data, ckpt["hyper_parameters"]["data"])
     for name, module in modules.items():
         module.load_state_dict(parts[name])
+    model.invalidate_frozen_cache()
     return data_history(ckpt)
 
 

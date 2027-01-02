@@ -67,6 +67,7 @@ class OmniLightningModule(pl.LightningModule):
             self.teacher_dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
         self.model = build_model(cfg["model"], cfg["tasks"], self.teacher_dims)
         self.model.freeze(cfg.get("freeze") or [])
+        self.model.set_frozen_encoder_fp16(bool(cfg.get("frozen_encoder_fp16", False)))
         self.provider = TeacherProvider(
             self.teacher_dims if mode == "offline" else self.teachers, mode=mode
         )
@@ -121,9 +122,11 @@ class OmniLightningModule(pl.LightningModule):
         if self._t_last is not None:
             self.log("throughput_img_s", bs / max(now - self._t_last, 1e-9), batch_size=bs)
         self._t_last = now
-        mem = mem_gb(self.device)
-        if mem is not None:
-            self.log("mem_gb", mem, batch_size=bs)
+        accum = max(1, int(getattr(self.trainer, "accumulate_grad_batches", 1)))
+        if (batch_idx + 1) % accum == 0:
+            mem = mem_gb(self.device)
+            if mem is not None:
+                self.log("mem_gb", mem, batch_size=bs)
         return total
 
     def on_train_epoch_start(self) -> None:

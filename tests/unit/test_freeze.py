@@ -141,3 +141,65 @@ def test_resume_needs_the_same_frozen_modules(tiny_overrides: list[str], tmp_pat
     with pytest.raises(ConfigError, match=r"freeze=\[neck, tasks\.distill_dinov3\].*init\.ckpt"):
         resume("[tasks.distill_siglip2,neck]")
     assert resume("[neck,tasks.distill_dinov3]").global_step == 2  # the order does not matter
+
+
+def test_invalidate_frozen_cache_clears_fp16_copy_and_keeps_state_dict_fp32(
+    tiny_overrides: list[str],
+) -> None:
+    model = _module(tiny_overrides, "freeze=[encoders.image]").model
+    before = set(model.state_dict())
+    model._fp16_encoder = (torch.device("cpu"), model.encoders["image"])
+    assert set(model.state_dict()) == before
+    assert all(
+        v.dtype == torch.float32
+        for k, v in model.state_dict().items()
+        if k.startswith(ENCODER) and v.is_floating_point()
+    )
+    model.invalidate_frozen_cache()
+    assert model._fp16_encoder is None
+
+
+def test_frozen_fp16_cache_cleared_by_lifecycle_hooks_and_opt_in(
+    tiny_overrides: list[str],
+) -> None:
+    model = _module(tiny_overrides, "freeze=[encoders.image]").model
+    assert not model._frozen_encoder_fp16
+    model.set_frozen_encoder_fp16(True)
+    assert model._frozen_encoder_fp16
+
+    model._fp16_encoder = (torch.device("cpu"), model.encoders["image"])
+    model.set_frozen_encoder_fp16(False)
+    assert model._fp16_encoder is None
+
+    model.set_frozen_encoder_fp16(True)
+    model._fp16_encoder = (torch.device("cpu"), model.encoders["image"])
+    model.to("cpu")  # calls _apply
+    assert model._fp16_encoder is None
+
+    model._fp16_encoder = (torch.device("cpu"), model.encoders["image"])
+    model.freeze(["encoders.image"])
+    assert model._fp16_encoder is None
+
+    model._fp16_encoder = (torch.device("cpu"), model.encoders["image"])
+    model.load_state_dict(model.state_dict())  # calls _load_from_state_dict
+    assert model._fp16_encoder is None
+
+
+def test_bevformer_v2_and_base_defaults() -> None:
+    small = compose(["experiment=bevformer_v2"])
+    assert (
+        small.data.batch_size,
+        small.data.val_batch_size,
+        small.data.num_workers,
+        small.trainer.accumulate_grad_batches,
+        small.frozen_encoder_fp16,
+    ) == (2, 4, 2, 4, True)
+
+    base = compose(["experiment=bevformer_v2_base"])
+    assert (
+        base.data.batch_size,
+        base.data.val_batch_size,
+        base.data.num_workers,
+        base.trainer.accumulate_grad_batches,
+        base.frozen_encoder_fp16,
+    ) == (1, 1, 4, 8, True)
