@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0](https://github.com/claudiu-decean/omni_vision/compare/omni-vision-v0.4.0...omni-vision-v0.5.0) (2027-01-02)
+
+
+### Features
+
+* **export:** export detectors to CoreML ([#93](https://github.com/claudiu-decean/omni_vision/issues/93)) ([363e868](https://github.com/claudiu-decean/omni_vision/commit/363e8688d6f2504eaa37f0bd0c1b0cf8037ebb56))
+* **export:** export detectors to ONNX ([#92](https://github.com/claudiu-decean/omni_vision/issues/92)) ([013687b](https://github.com/claudiu-decean/omni_vision/commit/013687bb931d0592bdf6c3aa0d518c22209ef713))
+* **model:** make every detector part exportable to ONNX ([#87](https://github.com/claudiu-decean/omni_vision/issues/87)) ([ff31783](https://github.com/claudiu-decean/omni_vision/commit/ff31783dc623fd2f11126f514b81f3477bcd1d1b))
+
+
+### Performance Improvements
+
+* optimize frozen-encoder MPS training and set default batch sizes ([#97](https://github.com/claudiu-decean/omni_vision/issues/97)) ([1047f73](https://github.com/claudiu-decean/omni_vision/commit/1047f7303511233ad65ca0af13096be9e96880a7))
+
 ## [0.4.0](https://github.com/claudiu-decean/omni_vision/compare/omni-vision-v0.3.0...omni-vision-v0.4.0) (2027-01-01)
 
 
