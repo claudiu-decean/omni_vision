@@ -29,6 +29,7 @@ make train ARGS="data=synthetic trainer=cpu trainer.max_epochs=1 logger=none \
 make train-poc
 make eval ARGS="ckpt=<run dir>/checkpoints/best.ckpt"
 make export ARGS="ckpt=<run dir>/checkpoints/best.ckpt format=onnx"   # or format=coreml on macOS
+make benchmark ARGS="ckpt=<run dir>/checkpoints/best.ckpt"             # CPU latency (ONNX, CoreML)
 ```
 The run folder is `outputs/poc_distill/<date>/`. Runs are tracked in a local MLflow store; to browse
 them: `uv run --extra cpu --extra export mlflow ui --backend-store-uri sqlite:///mlflow.db`.

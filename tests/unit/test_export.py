@@ -199,3 +199,38 @@ def test_only_a_boolean_and_is_mapped(tmp_path: Path) -> None:
     flags = (torch.tensor([6, 5, 4], dtype=torch.int32), torch.tensor([1, 2, 3], dtype=torch.int32))
     with pytest.raises(NotImplementedError, match="and"):  # as logical_and it would be wrong
         coreml.convert(Flags(), flags, ["x", "y"], ["out"], tmp_path / "f.mlpackage", fp16=False)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="CoreML needs macOS")
+@pytest.mark.filterwarnings("ignore")  # coremltools emits its own deprecation warnings
+def test_addcmul_exports_to_coreml(tmp_path: Path) -> None:
+    class AddCMul(nn.Module):
+        def forward(self, x: Tensor, a: Tensor, b: Tensor) -> Tensor:
+            return torch.addcmul(x, a, b, value=0.5)
+
+    class AddCMulDefault(nn.Module):
+        def forward(self, x: Tensor, a: Tensor, b: Tensor) -> Tensor:
+            return torch.addcmul(x, a, b)
+
+    module = AddCMul().eval()
+    inputs = (torch.randn(2, 3), torch.randn(2, 3), torch.randn(2, 3))
+    with torch.no_grad():
+        want = {"out": module(*inputs).numpy()}
+    path = tmp_path / "addcmul.mlpackage"
+    coreml.convert(module, inputs, ["x", "a", "b"], ["out"], path, fp16=False)
+    model = coreml.load(path, "CPU_ONLY")
+    got = coreml.predict(model, dict(zip(["x", "a", "b"], inputs, strict=True)), ["out"])
+    check_parity(want, got, absolute=1e-5)
+
+    # Default value=1 must preserve integer dtype through torch.export decomposition.
+    int_inputs = (
+        torch.tensor([1, 2, 3], dtype=torch.int32),
+        torch.tensor([4, 5, 6], dtype=torch.int32),
+        torch.tensor([2, 3, 4], dtype=torch.int32),
+    )
+    prog = torch.export.export(AddCMulDefault().eval(), int_inputs).run_decompositions(
+        {torch.ops.aten.addcmul.default: coreml._addcmul}
+    )
+    out_tensor = prog.module()(*int_inputs)
+    assert out_tensor.dtype == torch.int32
+    assert torch.equal(out_tensor, torch.addcmul(*int_inputs))

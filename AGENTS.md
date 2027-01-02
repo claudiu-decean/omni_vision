@@ -34,6 +34,7 @@ CI runs the same targets (`.github/workflows/ci.yml`).
 - Full detector pipeline: `make train-pipeline ARGS="pipeline=bevformer_v2"` distills the backbone and trains BEVFormer v2, both with `data.val_split=official`. `stages.detector.freeze=[encoders.image]` freezes the backbone.
 - PoC: `make train-poc` runs `experiment=poc_distill`. NVIDIA machines: `scripts/cloud_gpu_run.sh` and `docs/runbooks/cloud-gpu.md`.
 - Export: `make export ARGS="ckpt=<path> format=onnx|coreml"` (config `configs/export.yaml`; CoreML needs macOS). Load a trained student with `training.checkpoint.load_student`; it never builds a teacher.
+- Benchmark: `make benchmark ARGS="ckpt=<path> [runtimes=[onnx,coreml,pytorch]]"` (config `configs/benchmark.yaml`; CPU only, reuses `onnx_path`/`coreml_path` if given, writes `benchmark.json`).
 - **Always run through make, or `uv run --extra <variant> ...`.** A bare `uv run` re-syncs without the extra and swaps torch for PyPI's default CUDA build on Linux. `make test` asserts the build first (`scripts/check_torch.py`). Use `UV_NO_SYNC=1 uv run ...` after `make setup` if you prefer.
 - Config checks Hydra can't express live in `omni_vision.config.validate()`. Only teachers referenced by a task are loaded (`active_teachers`).
 - Tests: `make test` runs 4 processes (`WORKERS=0` for one, for example to debug). `-m integration` crosses boundaries. `network` and `slow` are deselected by default. `mps` needs an Apple GPU.
