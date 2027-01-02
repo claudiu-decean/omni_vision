@@ -69,7 +69,18 @@ class OmniModel(nn.Module):
         self.bev_encoder, self.temporal = bev_encoder, temporal
         self.history = history  # the number of earlier frames that temporal was built for
         self._frozen: tuple[str, ...] = ()
+        self._frozen_encoder_fp16: bool = False
         self._fp16_encoder: tuple[torch.device, nn.Module] | None = None
+
+    def set_frozen_encoder_fp16(self, enabled: bool) -> None:
+        """Enable or disable the MPS fp16 shadow-copy fast path for a frozen image encoder.
+
+        When enabled, a non-registered fp16 copy of ``encoders.image`` is kept alongside the fp32
+        original on MPS (doubling encoder weight memory) and outputs are cast back to fp32.
+        """
+        self._frozen_encoder_fp16 = bool(enabled)
+        if not self._frozen_encoder_fp16:
+            self._fp16_encoder = None
 
     def _image_encoder_frozen(self) -> bool:
         return "encoders.image" in self._frozen or "encoders" in self._frozen
@@ -79,7 +90,8 @@ class OmniModel(nn.Module):
             return self.encoders[IMAGE](image)
         with torch.no_grad():
             if (
-                image.device.type == "mps"
+                self._frozen_encoder_fp16
+                and image.device.type == "mps"
                 and image.dtype == torch.float32
                 and not torch.compiler.is_compiling()
                 and not bool(torch.jit.is_tracing())  # type: ignore[attr-defined,no-untyped-call]

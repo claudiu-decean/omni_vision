@@ -40,7 +40,8 @@ class OmniDataModule(LightningDataModule):
         self.cfg: dict[str, Any] = dict(plain)  # type: ignore[arg-type]
         self.batch_size = int(batch_size or self.cfg.get("batch_size", 8))
         raw_val_bs = self.cfg.get("val_batch_size")
-        self.val_batch_size = int(raw_val_bs) if raw_val_bs is not None else self.batch_size
+        default_val_bs = self.batch_size if raw_val_bs is None else raw_val_bs
+        self.val_batch_size = int(batch_size if batch_size is not None else default_val_bs)
         self.num_workers = int(self.cfg.get("num_workers", 0))
         if self.batch_size < 1:
             raise ConfigError(f"data.batch_size must be >= 1, got {self.batch_size}")

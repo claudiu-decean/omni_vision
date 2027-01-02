@@ -75,6 +75,10 @@ def test_datamodule_val_batch_size() -> None:
     assert dm.val_batch_size == 2
     assert [b["image"].shape[0] for b in dm.val_dataloader()] == [2, 1]
 
+    dm_override = OmniDataModule({**CFG, "val_batch_size": 8}, batch_size=2, seed=0)
+    assert dm_override.batch_size == 2
+    assert dm_override.val_batch_size == 2
+
 
 def test_collate_keeps_box_lists_of_different_lengths() -> None:
     samples = [{"boxes_3d": torch.zeros(n, 9), "labels_3d": torch.zeros(n)} for n in (2, 0)]

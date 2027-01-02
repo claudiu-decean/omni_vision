@@ -67,6 +67,7 @@ class OmniLightningModule(pl.LightningModule):
             self.teacher_dims = {k: cast(Teacher, t).embed_dim for k, t in self.teachers.items()}
         self.model = build_model(cfg["model"], cfg["tasks"], self.teacher_dims)
         self.model.freeze(cfg.get("freeze") or [])
+        self.model.set_frozen_encoder_fp16(bool(cfg.get("frozen_encoder_fp16", False)))
         self.provider = TeacherProvider(
             self.teacher_dims if mode == "offline" else self.teachers, mode=mode
         )
@@ -108,9 +109,7 @@ class OmniLightningModule(pl.LightningModule):
 
     def training_step(self, batch: Batch, batch_idx: int) -> Tensor:
         total, logs = self.compute_losses(batch, "train")
-        accum = max(1, int(getattr(self.trainer, "accumulate_grad_batches", 1)))
-        is_step_boundary = (batch_idx + 1) % accum == 0
-        if is_step_boundary and not torch.isfinite(total):
+        if not torch.isfinite(total):
             bad = sorted(k for k, v in logs.items() if not torch.isfinite(v))
             raise FloatingPointError(
                 f"training loss is not finite at step {self.global_step}: {', '.join(bad)}. "
@@ -123,7 +122,8 @@ class OmniLightningModule(pl.LightningModule):
         if self._t_last is not None:
             self.log("throughput_img_s", bs / max(now - self._t_last, 1e-9), batch_size=bs)
         self._t_last = now
-        if is_step_boundary:
+        accum = max(1, int(getattr(self.trainer, "accumulate_grad_batches", 1)))
+        if (batch_idx + 1) % accum == 0:
             mem = mem_gb(self.device)
             if mem is not None:
                 self.log("mem_gb", mem, batch_size=bs)

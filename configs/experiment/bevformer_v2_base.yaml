@@ -10,6 +10,7 @@ data:
   image_size: [640, 1600]  # H, W
   batch_size: 1
   val_batch_size: 1
+  num_workers: 4
 tasks:
   detect_3d:
     head:

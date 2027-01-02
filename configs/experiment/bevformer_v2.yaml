@@ -15,6 +15,7 @@ defaults:
 
 run_name: bevformer_v2
 pca_images: 0  # nothing is distilled
+frozen_encoder_fp16: true  # ~2.5x faster frozen backbone on MPS; no effect on CPU/CUDA
 data:
   history: [-1]  # the keyframe 0.5 s earlier, which shows how fast things move; [] for none
 optim:  # the learning rates are those of BEVFormer, for 8 samples per step
