@@ -30,6 +30,11 @@ def _register_operations() -> None:
     register_torch_op(torch_alias=["where.scalarother"], override=True)(ops.where)
 
 
+def _addcmul(self: Tensor, tensor1: Tensor, tensor2: Tensor, value: float = 1.0) -> Tensor:
+    # coremltools does not translate aten.addcmul (used by ConvNeXt V2 GlobalResponseNorm).
+    return self + value * (tensor1 * tensor2)
+
+
 def _name(output: str) -> str:
     return output.replace(".", "_")  # CoreML names must be identifiers
 
@@ -51,7 +56,8 @@ def convert(
 
     _register_operations()
     with torch.no_grad():
-        program = torch.export.export(module, tuple(example)).run_decompositions({})
+        decompositions = {torch.ops.aten.addcmul.default: _addcmul}
+        program = torch.export.export(module, tuple(example)).run_decompositions(decompositions)
     for node in program.graph.nodes:  # the converter cannot register a name like `__and__`
         # Only of booleans: on integers it is bitwise, and should fail rather than be mapped.
         if node.target is torch.ops.aten.__and__.Tensor and node.meta["val"].dtype == torch.bool:

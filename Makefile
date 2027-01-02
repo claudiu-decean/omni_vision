@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup lint format typecheck test build audit run train train-poc train-pipeline cache-teachers eval export clean
+.PHONY: help setup lint format typecheck test build audit run train train-poc train-pipeline cache-teachers eval export benchmark clean
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-15s %s\n",$$1,$$2}'
@@ -62,6 +62,9 @@ eval: ## Compare a checkpoint with its teachers, or a detector with the labels, 
 
 export: ## Export a checkpoint, e.g. make export ARGS="ckpt=path/to/last.ckpt format=onnx"
 	$(RUN) python -m omni_vision.cli.export $(ARGS)
+
+benchmark: ## Benchmark exported runtimes on CPU, e.g. make benchmark ARGS="ckpt=path/to/best.ckpt"
+	$(RUN) python -m omni_vision.cli.benchmark $(ARGS)
 
 clean:
 	rm -rf dist .pytest_cache .mypy_cache .ruff_cache coverage .coverage

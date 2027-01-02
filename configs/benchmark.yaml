@@ -1,0 +1,22 @@
+# Benchmark exported runtimes on CPU:
+#   python -m omni_vision.cli.benchmark ckpt=<path> [runtimes=[onnx,coreml,pytorch]]
+# Quote paths that contain '=':  "ckpt='epoch=1-step=2.ckpt'"
+ckpt: ???
+runtimes: [onnx, coreml]  # subset of [onnx, coreml, pytorch]; coreml is macOS only
+device: cpu               # cpu only
+precision: null           # CoreML only: fp16 | fp32; null matches cli.export (fp32 for detectors)
+warmup: 3                 # untimed warmup runs per runtime
+runs: 15                  # timed inference runs per runtime
+threads: null             # null = runtime default; integer sets ORT intra_op & PyTorch threads
+seed: 0                   # example_inputs seed (0 has valid history and default camera ring)
+onnx_path: null           # optional: reuse an existing .onnx file instead of exporting
+coreml_path: null         # optional: reuse an existing .mlpackage instead of exporting
+name: omni_vision
+out_dir: outputs/benchmark
+
+hydra:
+  output_subdir: null
+  job:
+    chdir: false
+  run:
+    dir: ${out_dir}
